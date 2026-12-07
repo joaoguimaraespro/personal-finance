@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
+# global.json pins the 10.0 SDK and latestFeature will not cross a major.
+ENV DOTNET_ROLL_FORWARD=Major
 COPY backend/global.json backend/Directory.Build.props backend/Directory.Packages.props .editorconfig ./
 COPY backend/src/SharedKernel/ src/SharedKernel/
 COPY backend/src/Modules/Ai/Ai.Contracts/ src/Modules/Ai/Ai.Contracts/
