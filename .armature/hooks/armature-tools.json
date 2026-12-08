@@ -1,5 +1,5 @@
 {
-  "_comment": "Command-line tools Armature expects on each machine, with pinned versions. Install or check them with plugins/core/bin/setup-tools.py. Each tool is installed once per machine (bun global folder, Playwright browser cache), never inside Armature or a project. Order matters for --install: playwright-core installs the browser and its ffmpeg. The quality gates (review/quality.py, the pre-commit hook) use gitleaks, osv-scanner, knip, jscpd, vulture and semgrep; gitleaks and osv-scanner install from a pinned download (sha256 checked) on linux-x86_64, and the pre-commit hook installs gitleaks on first use; Each repo's own CI installs the same versions (Armature ships no CI).",
+  "_comment": "Command-line tools Armature expects on each machine, with pinned versions. Install or check them with plugins/core/bin/setup-tools.py. Each tool is installed once per machine (bun global folder, Playwright browser cache), never inside Armature or a project. Order matters for --install: playwright-core installs the browser and its ffmpeg, and playwright-cli installs its own browser revision. The quality gates (review/quality.py, the pre-commit hook) use gitleaks, osv-scanner, knip, jscpd, vulture and semgrep; gitleaks and osv-scanner install from a pinned download (sha256 checked) on linux-x86_64, and the pre-commit hook installs gitleaks on first use; Each repo's own CI installs the same versions (Armature ships no CI).",
   "tools": [
     {
       "name": "bun",
@@ -76,6 +76,31 @@
         "playwright-core",
         "install",
         "ffmpeg"
+      ]
+    },
+    {
+      "name": "playwright-cli",
+      "purpose": "Browser automation for [UI] task evidence (visual-check skill, task-loop). Same Playwright build as @playwright/mcp 0.0.86 in stack-nextjs's .mcp.json, so both use one browser revision",
+      "package": "@playwright/cli",
+      "version": "0.1.25",
+      "bin": "playwright-cli",
+      "path": "$BUN_GLOBAL/@playwright/cli/playwright-cli.js",
+      "install": [
+        "bun",
+        "add",
+        "-g",
+        "@playwright/cli@0.1.25"
+      ]
+    },
+    {
+      "name": "playwright-cli-chromium",
+      "purpose": "Chromium headless shell for playwright-cli 0.1.25 and the Playwright MCP 0.0.86 (Playwright 1.66.0-alpha-2026-11-18)",
+      "version": "1255",
+      "path": "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1255/INSTALLATION_COMPLETE",
+      "install": [
+        "playwright-cli",
+        "install-browser",
+        "chromium-headless-shell"
       ]
     },
     {

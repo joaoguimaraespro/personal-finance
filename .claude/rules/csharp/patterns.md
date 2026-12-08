@@ -51,4 +51,10 @@ The default for every .NET API (owner's decision, 2026-11-17). Layout and endpoi
 - Lifetimes on purpose: singleton for stateless shared services, scoped for request data and `DbContext`, transient
   for light pure workers. Never capture a scoped service in a singleton.
 
-<!-- Adapted from affaan-m/ECC rules/csharp/patterns.md (MIT) at d2ef268 (identical to the Ordo frozen copy); ECC's ApiResponse envelope and generic repository dropped in favour of the owner's Result/Error and CQRS conventions (ordo-api CLAUDE.md best practices, NEXUS knowledge/dotnet cqrs, result-pattern, modular-monolith-phase1, domain-events). -->
+## Outbound calls and caching
+- Typed `HttpClient`s get `Microsoft.Extensions.Http.Resilience`'s `AddStandardResilienceHandler()`: one resilience
+  handler per client. It retries every method by default, so disable retries for unsafe methods
+  (`options.Retry.DisableForUnsafeHttpMethods()`) unless the call is idempotent.
+- `HybridCache`: every key includes the tenant id; never raw user input in a key.
+
+<!-- Resilience and caching: https://learn.microsoft.com/dotnet/core/resilience/http-resilience, https://learn.microsoft.com/aspnet/core/performance/caching/hybrid. Adapted from affaan-m/ECC rules/csharp/patterns.md (MIT) at d2ef268 (identical to the Ordo frozen copy); ECC's ApiResponse envelope and generic repository dropped in favour of the owner's Result/Error and CQRS conventions (ordo-api CLAUDE.md best practices, NEXUS knowledge/dotnet cqrs, result-pattern, modular-monolith-phase1, domain-events). -->
