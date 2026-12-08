@@ -62,8 +62,8 @@ tests/
 `TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild`,
 `GenerateDocumentationFile` (so IDE0005 runs; `CS1591` off), `Deterministic`, `NuGetAudit` with `NuGetAuditMode=all`.
 Analyzers, all free: Roslynator.Analyzers (Apache-2.0), Meziantou.Analyzer (MIT) and
-Microsoft.CodeAnalysis.BannedApiAnalyzers (MIT). A rule is turned off only in `.editorconfig`, with a comment that
-cites why (an ADR or an issue). No `#pragma warning disable` without a comment and an issue.
+Microsoft.CodeAnalysis.BannedApiAnalyzers (MIT). A rule is turned off only in `.editorconfig`, and the commit that
+turns it off says why (its PR names the ADR or issue). No `#pragma warning disable` without its reason on the line.
 
 ## Banned APIs (BannedSymbols.txt)
 The APIs agents reach for to patch a problem instead of fixing it are build errors (RS0030) in `src/` projects, and
@@ -76,6 +76,18 @@ never remove an entry to make a build pass.
 ## Gate
 `dotnet format --verify-no-changes`, `dotnet build -warnaserror`, `dotnet test` (unit, architecture, integration).
 The integration tests need Docker; the gate fails early when it is missing.
+
+Split it in `.agent-loop.env` so the Task Loop does not start databases on every task:
+- `TASK_VERIFY_CMD` (after each task): build and the unit and architecture tests, with the integration projects
+  filtered out (`dotnet test <sln> --filter "FullyQualifiedName!~.IntegrationTests."`).
+- `VERIFY_CMD` (the merge gate, once after the last task, and in CI): the same, then each `*.IntegrationTests`
+  project **one at a time** (`for p in src/Modules/*/*.IntegrationTests/*.csproj; do dotnet test "$p" --no-build
+  || exit 1; done`). Each project starts its own Testcontainers database; several side by side overload a shared or
+  rootless Docker (port clashes, API timeouts, containers stuck in `Created`) and fail the gate with no code problem.
+  Keep the `|| exit 1` (or start the command with `set -e`): a loop's exit status is only its last run, so without
+  it a red project followed by a green one passes the gate.
+
+Nothing is skipped: the integration tests move to the merge gate and run in sequence.
 
 ## Legacy (ordo-api today)
 Controllers, the `x-organization-id` header for the tenant, anemic entities and missing analyzers are the old

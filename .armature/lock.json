@@ -1,5 +1,5 @@
 {
-  "armature_version": "0.2.0",
+  "armature_version": "0.4.0",
   "packs": [
     "stack-dotnet",
     "stack-typescript",
@@ -715,7 +715,7 @@
       "pack": "core"
     },
     ".armature/hooks/armature-tools.json": {
-      "sha256": "28cf72fdc4e4e87664f89308cd12cf6d8a8fc4a91ed4eaea8000992bae3cc8f2",
+      "sha256": "e9882eee6615f1a2edb3893629999777ea298ecde3ab1940f4ae2eb1bbd7777e",
       "pack": "core"
     },
     ".armature/hooks/commit-msg": {
@@ -763,7 +763,7 @@
       "pack": "stack-angular"
     },
     ".claude/rules/common/code-comments.md": {
-      "sha256": "cfcb3a45d853b45effd67d007be70ad8ba5ccfb185cee63a206c1fb6be30468c",
+      "sha256": "69a4157b12c2f09cc26e1ec79aff392b22ca99e2da1c2ee11b05f82d9c96b37f",
       "pack": "core"
     },
     ".claude/rules/common/code-review.md": {
@@ -775,11 +775,11 @@
       "pack": "core"
     },
     ".claude/rules/common/database.md": {
-      "sha256": "a739ae25750eab344ada3f4b899adb1f805854a99784474df16b542cd57bc5f0",
+      "sha256": "ae995eaa7adf0f16493cc4de4b7c30eae2d49151be217ec898b0328c271c6974",
       "pack": "core"
     },
     ".claude/rules/common/development-workflow.md": {
-      "sha256": "9ffa584c4ffe38e9f1b2c2731b0dcec46194f7367d8c97ff6a6abb0bf2292a29",
+      "sha256": "8aaba28876f25fa04bf615b498d85ebf85734d2b4ca5edbfec52df9299eaca60",
       "pack": "core"
     },
     ".claude/rules/common/infrastructure.md": {
@@ -795,7 +795,7 @@
       "pack": "core"
     },
     ".claude/rules/csharp/api-endpoints.md": {
-      "sha256": "76f91f049064dafa167489922c467000b4c9409283c300d2baeb39a7d684929a",
+      "sha256": "ae6242508ffb06ba80fd34ee0be187b3edadac91c13c6000b3df1c1396115a28",
       "pack": "stack-dotnet"
     },
     ".claude/rules/csharp/coding-style.md": {
@@ -803,23 +803,23 @@
       "pack": "stack-dotnet"
     },
     ".claude/rules/csharp/data-access.md": {
-      "sha256": "392baa839c77131fbaa2dd7e38c66914753d263d66c38de559b4a4155fb38cc2",
+      "sha256": "5c6e397ed06cc0f95737a75ff3bead0fd3dd214e6a0c1030f5e0ce97d20a11ac",
       "pack": "stack-dotnet"
     },
     ".claude/rules/csharp/patterns.md": {
-      "sha256": "2ae6939878df5b9f46e3bc359bc8c3e6d65392ed4e0e7f133a7fcaf67f30386d",
+      "sha256": "d7246ed6fc1b77e6e199f1b183f2d4333969b3b0d22a54519d19f39b03c00ac3",
       "pack": "stack-dotnet"
     },
     ".claude/rules/csharp/project-structure.md": {
-      "sha256": "51cb0fff36e3611e513eb1d80fbdb0339ba651fcba7e2a0b442f0fcda1af31cf",
+      "sha256": "3f94a0c5c5f427fa250b8673f464328ccf19d4800f3e26d652d5ce089d30204a",
       "pack": "stack-dotnet"
     },
     ".claude/rules/csharp/security.md": {
-      "sha256": "6daf95441b7b5bebaea0ff693f48136f2e2aaa807a08ccdf85361bd560108954",
+      "sha256": "d4d3b2fe00117e70c7826bd4f93f2e705fbbef3412cf39f818253148bf9cebda",
       "pack": "stack-dotnet"
     },
     ".claude/rules/csharp/testing.md": {
-      "sha256": "9e4b2e8fe8167770136ea6955ece7e178d0710ce1455b9c064c0ad9fd5e42e42",
+      "sha256": "021cc3394f80603025f8cc52e8d02ae908d1f9b413dff845d2b7179c27bed152",
       "pack": "stack-dotnet"
     },
     ".claude/rules/design/design-system.md": {
@@ -1547,7 +1547,7 @@
       "pack": "stack-angular"
     },
     ".cursor/rules/common-code-comments.mdc": {
-      "sha256": "f601d11a7b4a8ec297b8955fcefb993806197170fc2ecf83e4547104f442d4f7",
+      "sha256": "a5c6379d29a8bb7e203ede1df8380979be60e89cbacd58e2b18c9a8130bad993",
       "pack": "core"
     },
     ".cursor/rules/common-code-review.mdc": {
@@ -1559,11 +1559,11 @@
       "pack": "core"
     },
     ".cursor/rules/common-database.mdc": {
-      "sha256": "8ffd57ec8d06e0f05675b89b48b94c91df604d853dbfaa2a8b918d8b8f0d47d6",
+      "sha256": "8973f773f02ffb3d068c9b03b830e0982f9e6b70cf3ca0d5b131be1a525bf824",
       "pack": "core"
     },
     ".cursor/rules/common-development-workflow.mdc": {
-      "sha256": "aee6b3384a6227db9e0e648beb8dbcb05368313468b6a50b66ac7e84e39aeba1",
+      "sha256": "65415079ada671323abf97c98ba1567f66569941b2dc329b9fcb0e617a89da16",
       "pack": "core"
     },
     ".cursor/rules/common-infrastructure.mdc": {
@@ -1579,7 +1579,7 @@
       "pack": "core"
     },
     ".cursor/rules/csharp-api-endpoints.mdc": {
-      "sha256": "33e39eec4b3ad64e4825056f0a7e8445665df941ca6928235ff07a33869b9112",
+      "sha256": "3ddf90128d133be9d2ac9b8594eaf8ebe7165baf0a02efe3b41610f73387f915",
       "pack": "stack-dotnet"
     },
     ".cursor/rules/csharp-coding-style.mdc": {
@@ -1587,23 +1587,23 @@
       "pack": "stack-dotnet"
     },
     ".cursor/rules/csharp-data-access.mdc": {
-      "sha256": "95fbe34a1db3d7ddca6ee207d4a0602e41eebef5bb6a8df77af44795e4c86aac",
+      "sha256": "dc92a828129df45a978295a5504eb36d76e9baaa833e3077791a31dd38707d72",
       "pack": "stack-dotnet"
     },
     ".cursor/rules/csharp-patterns.mdc": {
-      "sha256": "c62849a76215500e1a0a5cf17994ffff170c5d713afa37d57053eb7b52740936",
+      "sha256": "1ecbb64d3afd4adeaee89dee6f0b7dba9e8749813c0e2458be6304c58b550a53",
       "pack": "stack-dotnet"
     },
     ".cursor/rules/csharp-project-structure.mdc": {
-      "sha256": "a407bad81f4232e0598a5d4443363de7ffe58fae3345e5aad9114f92032fb28c",
+      "sha256": "cbc76a19205c53b9e86359f9e4dc172de891debb4f7288f4e8d490b6b39891ad",
       "pack": "stack-dotnet"
     },
     ".cursor/rules/csharp-security.mdc": {
-      "sha256": "b739a093495c67be3c53520fa45a76ad4c81f5898c744a8d72d237cb56276b67",
+      "sha256": "01fc6d36c3df1d24d2412dd42bd922608ecd260534988149ccb2c8d98621e832",
       "pack": "stack-dotnet"
     },
     ".cursor/rules/csharp-testing.mdc": {
-      "sha256": "72d47aa0efb5ec4c831972dbc71cd7a3b2cfa8177f38a5558be438d2caab0038",
+      "sha256": "4b99ed3c4253255e7fc418150c87e54bcf99164fae5ebc06ab6623a7753357c9",
       "pack": "stack-dotnet"
     },
     ".cursor/rules/design-design-system.mdc": {
@@ -2336,7 +2336,7 @@
     }
   },
   "sections": {
-    "core": "bdfc72dc725216914009bf488b07dcfd856a6702cca812801ef3ff6fbcc5fcc5",
+    "core": "2f9dd1e2d2fae2f719d43ea0726011a88d20b59061b7ea9fc72a903ef26204eb",
     "design": "90cd5221b6b3c48d358d9e0374fd09d7220bf1f898e7c2ed86da46fc5a3970ac",
     "security": "9211e86e233bd015929832f782d0d046b90792e4f385a3af3f01eab11805b976",
     "stack-angular": "7c8488fb11f2e857b0190dc0b24d77b1ca8167ea0420aac910494ca4fc5659ac",

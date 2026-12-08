@@ -19,7 +19,8 @@ Extends [common/testing.md](common-testing.mdc).
 
 ## Layout
 - One test project per module or layer (`<Module>.Tests`), mirroring `src/`; integration tests in their own project
-  so the fast gate can skip them when they need Docker.
+  (`<Module>.IntegrationTests`, namespace ending `.IntegrationTests`) so the fast gate can filter them out when they
+  need Docker. The merge gate runs those projects one at a time (`project-structure.md`, Gate).
 - Test names describe behaviour: `Create_ReturnsConflict_WhenNameExists`. Arrange, Act, Assert.
 
 ## What to cover

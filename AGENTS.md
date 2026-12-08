@@ -116,6 +116,13 @@ Armature writes defaults into this repo (the sections between `armature:` marker
 Where this repo's own rules (`.claude/rules/project/`, AGENTS.md outside these sections) differ, the repo wins. Change
 an Armature section through `.armature/overrides.json`, never between the markers.
 
+**Spec Lane.** A feature starts with `/spec-lane <issue or description>` (the `spec-lane` skill), or with João just
+describing it: the agent runs Spec Kit itself (specify, plan, tasks), lints the tasks, opens a draft PR and a
+`spec-review` gate, and stops. Every stop of the pipeline is a gate (`.agent-loop/<feature>/gate.json`, `gate.py`):
+the spec review, a loop question, a blocked task, a red Merge Gate, T4, ready to merge. João answers it with the
+cockpit plugin's Factory pane, in the chat ("approve" or the changes), or with `gate.py decide`; approving the spec
+starts the Task Loop. Merging stays on GitHub.
+
 **Fix Lane.** A bug starts with `/fix <issue or description>` (the `fix` skill): diagnose (a read-only Investigate
 session when the cause is unclear), `specs/fix-<ID>/` with the root cause and a small `tasks.md`, the Task Loop builds
 it test-first, a check for the bug class, a PR with `Fixes <ID>`. More than about two tasks or a design decision: a
@@ -138,11 +145,14 @@ review". A comment that states a general rule (or starts with `rule:`) also beco
 **Tools before scripts.** Armature is a flexible base: deterministic checks where a check can decide, and otherwise
 the tools the AI providers already ship (the Playwright MCP or `playwright-cli`, the Linear MCP, `gh`) rather than scripts this repo would have to maintain.
 
-**Task Loop.** A feature's `tasks.md`, one task per fresh session, each through the `implement-task` skill (an
-`[@dotnet]`-style tag is only a stack hint); a task is done only when the gate (`VERIFY_CMD` in `.agent-loop.env`)
-passes. `--dry-run` shows the plan; `tasks_lint.py` checks the task lines first. Consecutive `[P]` tasks (no
-dependency on each other, different files) run side by side, two at a time by default, one worktree each;
-`--parallel N` or `TASK_PARALLEL` in `.agent-loop.env` changes it (`1` when the gate cannot run twice at once). Each task's
+**Task Loop.** One session per feature: it works through the open tasks of `tasks.md` in order, `[P]` tasks too,
+each through the `implement-task` skill (an `[@dotnet]`-style tag is only a stack hint), and ends each task with
+`task-done <tasks.md> <id>`, which runs the guards and the gate (`TASK_VERIFY_CMD`, else `VERIFY_CMD` in
+`.agent-loop.env`) and commits on green: one commit per task, squashed when the PR merges. A task is done only when
+task-done says so. A person's interactive session uses `task-done` the same way. Separate sessions only for
+different features, and a fresh one for the PR review. `--dry-run` shows the plan; `tasks_lint.py` checks the task
+lines first. `--session task` (or `TASK_SESSION=task`) keeps the earlier model, one fresh session per task with
+`[P]` batches in worktrees, for the evals. Each task's
 tokens, cost, attempts and time go to a metrics store on the machine (`~/.local/share/armature/metrics`);
 `python3 "$ARMATURE_HOME/plugins/core/bin/metrics.py" report` shows them per month and repo, with the interactive
 sessions next to them, and `--github <repo>` adds review comments per PR, reverts and follow-up fixes.
@@ -156,7 +166,8 @@ task-loop specs/<NNN-feature>/tasks.md                                     # cor
 Agents: `security-reviewer` (before a PR touching auth, input, secrets, dependencies or integrations; reports only),
 `researcher` (`/radar`). Everything else runs in the main session with skills.
 
-**Checks before prose.** No comment unless it cites a source (ADR, requirement or issue id, URL); comments are
+**Checks before prose.** No comment except a tool pragma with its reason or an external link (URL, RFC, CVE), and
+never an internal id (ADR, issue, spec, task) in code: `git blame` leads to the PR and the issue. Comments are
 claims, not facts. During the learning period (`review.learning_period` in `.armature/config.json`) a person reviews
 every change, and each correction that states a general rule becomes a lint rule, test or type first. The repo's own CI
 runs its gates; `quality.sh` and `pr-validate.sh` run Armature's checks locally (gate, test guard, secrets, dead code,

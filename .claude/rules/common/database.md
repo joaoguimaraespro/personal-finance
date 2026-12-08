@@ -7,6 +7,7 @@ paths:
   - "**/alembic/**"
   - "**/*DbContext*.cs"
   - "**/*Configuration.cs"
+  - "**/data-model.md"
 ---
 # Database changes
 
@@ -22,3 +23,15 @@ paths:
 - Backfills run in batches, idempotent and resumable.
 - Tests run against a real PostgreSQL (Testcontainers or the repo's test database), never an in-memory substitute.
 - Never run anything against a production or shared database.
+
+## Data ownership
+
+When a repo has more than one service or module that owns data:
+
+- Every table has one owning service or module, and only the owner writes to its schema.
+- Other services and modules read or change that data through the owner's API (HTTP or an in-process interface),
+  never through its tables, its schema or a copy of them. Inside one .NET app this is one DbContext per module
+  ([data access](../csharp/data-access.md)).
+- A spec or plan that adds data names its owner, and why, in its data model. Moving data from one owner to another
+  gets an ADR first.
+- Each repo names its own owners in its rules (`.claude/rules/project/`) and in one line of its AGENTS.md, not here.

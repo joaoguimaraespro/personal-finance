@@ -15,7 +15,10 @@ Extends [common/security.md](../common/security.md).
 
 ## Input
 - Validate requests at the boundary (FluentValidation in a pipeline behaviour, or explicit guards) before business
-  logic runs. Validate sort fields and filter operators against an allow-list before composing dynamic queries.
+  logic runs. .NET 10+: built-in Minimal API validation (`services.AddValidation()`; query, header and body; 400
+  through `IProblemDetailsService`; `.DisableValidation()` opts an endpoint out; .NET 11 adds async validation) covers
+  simple rules. FluentValidation stays for cross-field, conditional or database-backed rules. Keep one approach per
+  module. Validate sort fields and filter operators against an allow-list before composing dynamic queries.
 - Parameterised SQL only (EF Core, Dapper parameters, ADO.NET parameters).
 
 ## Authentication and authorisation
@@ -30,4 +33,4 @@ Extends [common/security.md](../common/security.md).
 - Clients get Problem Details with a safe message and an error code; logs get the exception with structured
   context. Never return stack traces, SQL or file paths. Never log raw tokens, passwords or personal data.
 
-<!-- Adapted from affaan-m/ECC rules/csharp/security.md (MIT) at d2ef268 (identical to the Ordo frozen copy); merged with NEXUS knowledge/keycloak (audience per service, realm roles) and knowledge/dotnet/signalr. -->
+<!-- Adapted from affaan-m/ECC rules/csharp/security.md (MIT) at d2ef268 (identical to the Ordo frozen copy); merged with NEXUS knowledge/keycloak (audience per service, realm roles) and knowledge/dotnet/signalr. .NET 10/11 validation: https://learn.microsoft.com/aspnet/core/release-notes/aspnetcore-10.0 -->

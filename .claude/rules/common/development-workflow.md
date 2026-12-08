@@ -14,7 +14,7 @@ The repo's `AGENTS.md` is the source for its workflow; this rule is the default.
   needs more than about two tasks or a design decision becomes a Feature.
 - **Spec Lane** (a feature, more than one change): spec, plan and tasks with Spec Kit in `specs/<NNN-slug>/`, citing
   requirement IDs. Open a draft pull request with the spec and stop until a person approves it. Then the Task Loop
-  runs one fresh session per task, test first, until each task's gate passes.
+  runs one session for the feature, test first, each task ended by `task-done` (guards, gate, one commit per task).
 
 ## Verification, the pull request and the review loop
 - **Screenshots only when the design changed, as the work says explicitly**: a `[UI]` task, `UI evidence: required`
@@ -34,8 +34,8 @@ The repo's `AGENTS.md` is the source for its workflow; this rule is the default.
   loop runs again.
 - **Learn during review:** `address-review` turns a comment that states a general rule (or starts with `rule:`) into
   a check in the same round (lint rule, banned API, test, type; prose only when nothing can check it) and records it
-  in `.armature/review/lessons-ledger.json`. A `review-lessons` sweep catches what was missed (by hand for
-  now; a weekly schedule is planned).
+  in `.armature/review/lessons-ledger.json`. A `review-lessons` sweep catches what was missed (by hand, or
+  in the weekly job `weekly.sh` for repos that opt in).
 
 ## Before writing new code
 - Search the codebase for an existing implementation or pattern and follow it.

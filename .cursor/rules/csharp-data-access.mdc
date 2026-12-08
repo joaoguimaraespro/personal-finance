@@ -29,6 +29,12 @@ alwaysApply: false
   base context; handlers do not hand-write tenant `Where` clauses, and never take the tenant from a request header,
   query or route when a token claim exists.
 - `IgnoreQueryFilters()` only in code that must cross tenants, with a comment saying why.
+- A second `HasQueryFilter` call on an entity overwrites the first: combine conditions with `&&` (before EF 10), or
+  use named filters (EF 10+) and pass the names to `IgnoreQueryFilters` to lift only one.
+- A required navigation with a filter on only one side silently drops rows (inner join): filter both sides or make
+  the navigation optional. Global query filters do not work with compiled models.
+- A pooled `DbContext` (`AddDbContextPool`) acts like a singleton: the tenant comes through a scoped factory, never
+  `OnConfiguring` or constructor state.
 
 ## PostgreSQL (Npgsql)
 - `UseSnakeCaseNamingConvention()` with `ComplexProperty(...).ToJson()` conflicts: clear the column names of the
@@ -39,4 +45,4 @@ alwaysApply: false
 - Pin package versions (no floating `*`). Enable `NuGetAudit` in `Directory.Build.props`. Do not commit NuGet
   `packages.lock.json` in a cross-platform team.
 
-<!-- Sources: ordo-api CLAUDE.md and commands/add-migration.md (migration command, output dir), NEXUS knowledge/dotnet ef-core, ef-core-json-npgsql-snake-case, nuget-lock-files-cross-platform; personal-finance-sdd constitution (migration with each database change). No ECC counterpart. -->
+<!-- Query filters and pooling: https://learn.microsoft.com/ef/core/querying/filters, https://learn.microsoft.com/ef/core/miscellaneous/multitenancy, https://learn.microsoft.com/ef/core/performance/advanced-performance-topics. Sources: ordo-api CLAUDE.md and commands/add-migration.md (migration command, output dir), NEXUS knowledge/dotnet ef-core, ef-core-json-npgsql-snake-case, nuget-lock-files-cross-platform; personal-finance-sdd constitution (migration with each database change). No ECC counterpart. -->

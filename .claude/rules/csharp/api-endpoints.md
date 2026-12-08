@@ -55,12 +55,18 @@ One shape for every error, `application/problem+json`, made in one place (`Build
 - Validation adds `errors: [{ "field": "quantity", "code": "must_be_positive", "detail": "…" }]`.
 - `ErrorType` → status: Validation 400, Problem 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409,
   Failure 500 (generic title, nothing internal). The `X-Request-Id` header, not the body, carries the request id.
+- .NET 10+: an exception an `IExceptionHandler` handles is no longer logged by the framework
+  (`SuppressDiagnosticsCallback`). Log it inside the handler, with the exception and structured context.
+
+## OpenAPI
+- First-party `AddOpenApi()` / `MapOpenApi()`, mapped only in Development (or behind auth). .NET 11 writes OpenAPI 3.2
+  by default (.NET 10: 3.1); pin `OpenApiVersion` when a client generator does not read 3.2 yet.
 
 ## Tenancy and auth
 - `RequireAuthorization()` on the version group; anonymous endpoints are listed by name (health, OpenAPI in dev).
 - The tenant comes only from the token's `organization` claim. A route with `{org}` must match it (403
   `tenant_mismatch`). Another tenant's resource answers **404**, never 403 (no existence leak).
-- Roles and features through policies (`.RequireAuthorization("plant-ops")`), not checks inside handlers.
+- Roles and features through policies (`.RequireAuthorization("orders:approve")`), not checks inside handlers.
 
 ## Never
 - Never put business rules, queries or `SaveChanges` in an endpoint.
@@ -72,3 +78,5 @@ One shape for every error, `application/problem+json`, made in one place (`Build
 - Never break a published route or field; add a new version.
 - Never use verbs in paths (`/getOrders`, `/createLot`), trailing slashes, or file extensions.
 - Never block on async (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`).
+
+<!-- Sources for the .NET 10/11 lines: https://learn.microsoft.com/aspnet/core/fundamentals/error-handling, https://learn.microsoft.com/aspnet/core/fundamentals/openapi/overview -->
