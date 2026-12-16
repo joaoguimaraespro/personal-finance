@@ -125,11 +125,13 @@ connection shows the consent expiry date; move the clock to 14 days before expir
    on return, see the shared accounts to map to app accounts.
 2. **Given** a linked account, **When** the owner sets the start date at linking, **Then** the first sync reads
    movements from that date only (default: the first day of the current month).
-3. **Given** a consent that expires in 14 days or less, **When** the owner opens the app, **Then** a notification asks
+3. **Given** the owner finishes linking and maps an account, **When** they save the mapping, **Then** the first sync
+   starts immediately and its movements appear in the inbox without waiting for the schedule.
+4. **Given** a consent that expires in 14 days or less, **When** the owner opens the app, **Then** a notification asks
    them to renew it; after it expires, the connection is marked "needs attention" and syncs stop until renewed.
-4. **Given** the bank refuses a sync, **When** the error is stored, **Then** the connection shows a message without
+5. **Given** the bank refuses a sync, **When** the error is stored, **Then** the connection shows a message without
    credentials or raw bank data and the next attempt backs off.
-5. **Given** a linked connection, **When** the owner removes it, **Then** syncing stops, stored tokens are deleted,
+6. **Given** a linked connection, **When** the owner removes it, **Then** syncing stops, stored tokens are deleted,
    and confirmed transactions stay in the ledger.
 
 ---
@@ -189,8 +191,9 @@ movements appear in the inbox; upload the same file again and check that nothing
   exported, or exposed to AI clients.
 - **FR-004**: The owner MUST be able to link, rename, pause, renew and remove a bank connection, and map each shared
   bank account to one app account.
-- **FR-005**: The app MUST sync each active connection on a schedule within the bank's daily limits (at most 4
-  background reads per account per day) and on demand, and back off after failures.
+- **FR-005**: The app MUST sync an account right away when it is linked and mapped to an app account, then each
+  active connection on a schedule within the bank's daily limits (at most 4 background reads per account per day)
+  and on demand, and back off after failures.
 - **FR-006**: The app MUST remind the owner 14 days before a consent expires and mark the connection as needing
   attention once it expires or is revoked.
 - **FR-007**: Only booked movements MUST enter the inbox; pending movements are ignored.
