@@ -27,6 +27,7 @@ public static class FinanceModule
         services.AddScoped<Abstractions.ActorScope>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, FinanceNotificationSource>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, BrokerMovementNotificationSource>();
+        services.AddScoped<SharedKernel.Notifications.INotificationSource, Inbox.InboxNotificationSource>();
         return services;
     }
 
@@ -43,6 +44,7 @@ public static class FinanceModule
         api.MapLoans();
         api.MapSharing();
         api.MapBrokerMovements();
+        Inbox.InboxEndpoints.MapInbox(api);
         return api;
     }
 }

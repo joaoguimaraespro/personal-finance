@@ -66,12 +66,20 @@ public static class InboxCommands
         return created.Value;
     }
 
-    /// <summary>Confirms, as suggested, every item that is ready (<see cref="BankMovement.IsReadyToConfirm"/>).</summary>
+    /// <summary>
+    /// Confirms, as suggested, every item that is ready (<see cref="BankMovement.IsReadyToConfirm"/>), or only those
+    /// of <paramref name="ids"/> when given.
+    /// </summary>
     public static async Task<ConfirmAllResult> ConfirmAllAsync(IFinanceDb db, InterestAccrualService interest,
-        TimeProvider clock, CancellationToken ct)
+        TimeProvider clock, CancellationToken ct, IReadOnlyCollection<Guid>? ids = null)
     {
-        var open = await db.BankMovements.Where(m => m.State == BankMovementState.New)
-            .OrderBy(m => m.BookedOn).ToListAsync(ct);
+        var query = db.BankMovements.Where(m => m.State == BankMovementState.New);
+        if (ids is not null)
+        {
+            query = query.Where(m => ids.Contains(m.Id));
+        }
+
+        var open = await query.OrderBy(m => m.BookedOn).ToListAsync(ct);
         var confirmed = 0;
         foreach (var movement in open.Where(m => m.IsReadyToConfirm()))
         {

@@ -29,9 +29,9 @@ public sealed class OwnerSession
         return new OwnerSession(key);
     }
 
-    public async Task<ApiClient> SignInAsync(ApiFactory factory)
+    public async Task<ApiClient> SignInAsync(ApiFactory factory, CookieAndCsrfHandler? handler = null)
     {
-        var client = factory.NewClient();
+        var client = handler is null ? factory.NewClient() : factory.NewClient(handler);
         await client.RefreshCsrfAsync();
         var login = await client.PostAsync("/api/auth/login", new { email = Email, password = Password, rememberMe = false });
         await ApiClient.EnsureAsync(login);

@@ -49,13 +49,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         });
     }
 
-    public ApiClient NewClient() => new(CreateDefaultClient(new CookieAndCsrfHandler()));
+    public ApiClient NewClient() => NewClient(new CookieAndCsrfHandler());
+
+    public ApiClient NewClient(CookieAndCsrfHandler handler) => new(CreateDefaultClient(handler));
 
     /// <summary>A client logged in as the owner with MFA completed. Created once per test run.</summary>
     public async Task<ApiClient> OwnerAsync()
     {
         _owner ??= await OwnerSession.CreateAsync(this);
         return await _owner.SignInAsync(this);
+    }
+
+    /// <summary>Like <see cref="OwnerAsync"/>, signed in through <paramref name="handler"/> so a test can stop the CSRF header.</summary>
+    public async Task<ApiClient> OwnerAsync(CookieAndCsrfHandler handler)
+    {
+        _owner ??= await OwnerSession.CreateAsync(this);
+        return await _owner.SignInAsync(this, handler);
     }
 }
 

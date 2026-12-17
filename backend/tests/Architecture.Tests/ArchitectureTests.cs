@@ -96,6 +96,7 @@ public sealed class ArchitectureTests
         [
             "Finance.Application:FinanceNotificationSource",
             "Finance.Application:BrokerMovementNotificationSource",
+            "Finance.Application:InboxNotificationSource",
             "Reporting.Application:BudgetNotificationSource",
             "Reporting.Application:AllocationNotificationSource",
             "Integrations.Application:ConnectionNotificationSource",
