@@ -1,0 +1,233 @@
+using Finance.Application.Abstractions;
+using Finance.Application.Inbox;
+using Finance.Application.Interest;
+using Finance.Application.Transactions;
+using Finance.Domain.Accounts;
+using Finance.Domain.Categories;
+using Finance.Domain.Inbox;
+using Finance.Domain.Transactions;
+using Integration.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SharedKernel;
+
+namespace Integration.Tests;
+
+/// <summary>Inbox decisions against the real ledger: confirm, confirm all, link, ignore, restore and unlink.</summary>
+[Collection(ApiCollection.Name)]
+public sealed class InboxCommandFlowTests(ApiFactory factory)
+{
+    private sealed record Scope(IServiceScope Inner, IFinanceDb Db, IBankInbox Inbox, InterestAccrualService Interest,
+        TimeProvider Clock) : IDisposable
+    {
+        public void Dispose() => Inner.Dispose();
+    }
+
+    private async Task<Scope> ScopeAsync()
+    {
+        await factory.OwnerAsync();
+        var scope = factory.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        return new Scope(scope, sp.GetRequiredService<IFinanceDb>(), sp.GetRequiredService<IBankInbox>(),
+            sp.GetRequiredService<InterestAccrualService>(), sp.GetRequiredService<TimeProvider>());
+    }
+
+    private static async Task<Guid> AccountAsync(IFinanceDb db, string name)
+    {
+        var account = Account.Create(name, AccountKind.Bank, "EUR", 0m, new DateOnly(2026, 1, 1));
+        db.Accounts.Add(account);
+        await db.SaveChangesAsync(CancellationToken.None);
+        return account.Id;
+    }
+
+    private static Task<Category> ExpenseCategoryAsync(IFinanceDb db, int skip = 0) =>
+        db.Categories.Where(c => c.Type == CategoryType.Expense && c.ArchivedAtUtc == null)
+            .OrderBy(c => c.Key).Skip(skip).FirstAsync();
+
+    private static async Task<BankMovement> AddAsync(Scope s, Guid account, string identity, decimal amount,
+        string description, DateOnly? booked = null)
+    {
+        await s.Inbox.AddAsync(new InboxBatch(account, DataSource.Bank,
+        [
+            new IncomingMovement(new BankMovementDraft(identity, booked ?? new DateOnly(2026, 12, 15), null, amount,
+                "EUR", MovementDirection.Out, description, null), IsBooked: true),
+        ], new Dictionary<string, Guid>()), CancellationToken.None);
+        return await s.Db.BankMovements.SingleAsync(m => m.AccountId == account && m.Identity == identity);
+    }
+
+    [Fact]
+    public async Task Confirm_writes_one_audited_bank_transaction_and_teaches_the_rule()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox confirm bank");
+        var category = await ExpenseCategoryAsync(s.Db);
+        var movement = await AddAsync(s, account, "confirm-1", 23.40m, "COMPRA 1234 PADARIA CONFIRMA");
+        var before = await s.Db.Transactions.CountAsync(t => t.AccountId == account);
+
+        var confirmed = await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, movement.Id,
+            new ConfirmRequest(CategoryId: category.Id, Description: "Bread"), CancellationToken.None);
+
+        var transaction = confirmed.Value;
+        (await s.Db.Transactions.CountAsync(t => t.AccountId == account)).ShouldBe(before + 1);
+        transaction.Source.ShouldBe(DataSource.Bank);
+        transaction.ExternalId.ShouldBe($"bank:{movement.Id}");
+        transaction.CategoryId.ShouldBe(category.Id);
+        transaction.BaseAmount.ShouldBe(23.40m);
+        transaction.OccurredOn.ShouldBe(new DateOnly(2026, 12, 15));
+        transaction.Description.ShouldBe("Bread");
+        (await s.Db.TransactionAudits.CountAsync(a =>
+            a.TransactionId == transaction.Id && a.Action == AuditAction.Created)).ShouldBe(1);
+        var stored = await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == movement.Id);
+        stored.State.ShouldBe(BankMovementState.Confirmed);
+        stored.TransactionId.ShouldBe(transaction.Id);
+        var rule = await s.Db.CategoryRules.AsNoTracking().SingleAsync(r => r.MerchantKey == "PADARIA CONFIRMA");
+        rule.CategoryId.ShouldBe(category.Id);
+
+        var again = await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, movement.Id, new ConfirmRequest(),
+            CancellationToken.None);
+        again.Error.ShouldBe(BankMovementErrors.NotNew);
+    }
+
+    [Fact]
+    public async Task A_later_confirmation_with_another_category_moves_the_rule()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox relearn bank");
+        var first = await ExpenseCategoryAsync(s.Db);
+        var second = await ExpenseCategoryAsync(s.Db, skip: 1);
+        var one = await AddAsync(s, account, "relearn-1", 5m, "TALHO RELEARN");
+        await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, one.Id, new ConfirmRequest(CategoryId: first.Id),
+            CancellationToken.None);
+
+        var two = await AddAsync(s, account, "relearn-2", 6m, "TALHO RELEARN", new DateOnly(2026, 12, 1));
+        two.SuggestedCategoryId.ShouldBe(first.Id);
+        two.SuggestionSource.ShouldBe(SuggestionSource.Rule);
+        await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, two.Id, new ConfirmRequest(CategoryId: second.Id),
+            CancellationToken.None);
+
+        var rule = await s.Db.CategoryRules.AsNoTracking().SingleAsync(r => r.MerchantKey == "TALHO RELEARN");
+        rule.CategoryId.ShouldBe(second.Id);
+        rule.Hits.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Confirm_all_skips_flagged_and_unsuggested_items()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox all bank");
+        var category = await ExpenseCategoryAsync(s.Db);
+        var date = new DateOnly(2026, 11, 20);
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            await TransactionCommands.CreateAsync(s.Db, s.Interest, new TransactionDraft(TransactionType.Expense, date,
+                7.77m, "EUR", account, category.Id), DataSource.Manual, CancellationToken.None);
+        }
+
+        var seed = await AddAsync(s, account, "all-seed", 3m, "QUIOSQUE TODOS", new DateOnly(2026, 10, 1));
+        await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, seed.Id,
+            new ConfirmRequest(CategoryId: category.Id), CancellationToken.None);
+        var suggested = await AddAsync(s, account, "all-suggested", 4m, "QUIOSQUE TODOS", new DateOnly(2026, 10, 2));
+        var unsuggested = await AddAsync(s, account, "all-none", 5m, "LOJA SEM REGRA TODOS", new DateOnly(2026, 10, 3));
+        var flagged = await AddAsync(s, account, "all-flagged", 7.77m, "QUIOSQUE TODOS", date);
+        flagged.IsFlagged.ShouldBeTrue();
+
+        await InboxCommands.ConfirmAllAsync(s.Db, s.Interest, s.Clock, CancellationToken.None);
+
+        var states = await s.Db.BankMovements.AsNoTracking().Where(m => m.AccountId == account)
+            .ToDictionaryAsync(m => m.Identity, m => m.State);
+        states["all-suggested"].ShouldBe(BankMovementState.Confirmed);
+        states["all-none"].ShouldBe(BankMovementState.New);
+        states["all-flagged"].ShouldBe(BankMovementState.New);
+        unsuggested.HasSuggestion.ShouldBeFalse();
+        suggested.HasSuggestion.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Link_creates_nothing_and_a_linked_transaction_cannot_be_linked_again()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox link bank");
+        var category = await ExpenseCategoryAsync(s.Db);
+        var date = new DateOnly(2026, 11, 10);
+        var typed = new List<Guid>();
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            typed.Add((await TransactionCommands.CreateAsync(s.Db, s.Interest, new TransactionDraft(
+                TransactionType.Expense, date, 9m, "EUR", account, category.Id), DataSource.Manual,
+                CancellationToken.None)).Value.Id);
+        }
+
+        var flagged = await AddAsync(s, account, "link-1", 9m, "LOJA LIGAR", date);
+        var other = await AddAsync(s, account, "link-2", 9m, "LOJA LIGAR", date.AddDays(1));
+        var before = await s.Db.Transactions.CountAsync(t => t.AccountId == account);
+
+        (await InboxCommands.LinkAsync(s.Db, s.Clock, flagged.Id, typed[0], CancellationToken.None)).IsSuccess
+            .ShouldBeTrue();
+
+        (await s.Db.Transactions.CountAsync(t => t.AccountId == account)).ShouldBe(before);
+        var stored = await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == flagged.Id);
+        stored.State.ShouldBe(BankMovementState.Linked);
+        stored.LinkedAutomatically.ShouldBeFalse();
+        (await InboxCommands.LinkAsync(s.Db, s.Clock, other.Id, typed[0], CancellationToken.None)).Error
+            .ShouldBe(InboxErrors.TransactionAlreadyLinked);
+    }
+
+    [Fact]
+    public async Task Deleting_a_confirmed_transaction_does_not_reopen_the_item()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox delete bank");
+        var category = await ExpenseCategoryAsync(s.Db);
+        var movement = await AddAsync(s, account, "delete-1", 11m, "FARMACIA APAGAR");
+        var transaction = (await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, movement.Id,
+            new ConfirmRequest(CategoryId: category.Id), CancellationToken.None)).Value;
+
+        await TransactionCommands.DeleteAsync(s.Db, s.Interest, transaction.Id, s.Clock.GetUtcNow(),
+            CancellationToken.None);
+        var readded = await s.Inbox.AddAsync(new InboxBatch(account, DataSource.Bank,
+        [
+            new IncomingMovement(new BankMovementDraft("delete-1", new DateOnly(2026, 12, 15), null, 11m, "EUR",
+                MovementDirection.Out, "FARMACIA APAGAR", null), IsBooked: true),
+        ], new Dictionary<string, Guid>()), CancellationToken.None);
+
+        readded.Value.Known.ShouldBe(1);
+        (await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == movement.Id)).State
+            .ShouldBe(BankMovementState.Confirmed);
+    }
+
+    [Fact]
+    public async Task Unlink_sends_an_automatic_link_back_to_the_inbox()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox unlink bank");
+        var category = await ExpenseCategoryAsync(s.Db);
+        var typed = (await TransactionCommands.CreateAsync(s.Db, s.Interest, new TransactionDraft(
+            TransactionType.Expense, new DateOnly(2026, 12, 14), 12.50m, "EUR", account, category.Id),
+            DataSource.Manual, CancellationToken.None)).Value;
+        var movement = await AddAsync(s, account, "unlink-1", 12.50m, "CAFE DESLIGAR");
+        movement.TransactionId.ShouldBe(typed.Id);
+
+        (await InboxCommands.UnlinkAsync(s.Db, movement.Id, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+
+        var stored = await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == movement.Id);
+        stored.State.ShouldBe(BankMovementState.New);
+        stored.TransactionId.ShouldBeNull();
+        (await s.Db.Transactions.AnyAsync(t => t.Id == typed.Id)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Ignore_then_restore_brings_the_item_back()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox ignore bank");
+        var movement = await AddAsync(s, account, "ignore-1", 2m, "PORTAGEM IGNORAR");
+
+        (await InboxCommands.IgnoreAsync(s.Db, s.Clock, movement.Id, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+        (await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == movement.Id)).State
+            .ShouldBe(BankMovementState.Ignored);
+
+        (await InboxCommands.RestoreAsync(s.Db, movement.Id, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+        (await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == movement.Id)).State
+            .ShouldBe(BankMovementState.New);
+    }
+}

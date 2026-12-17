@@ -92,6 +92,9 @@ public sealed class BankMovement : Entity, IAuditable
     public bool IsFlagged => State == BankMovementState.New && DuplicateCandidates.Count >= 2;
 
     public BankMovementState State { get; private set; }
+
+    /// <summary>"Confirm all" takes it: still in the inbox, not flagged as a likely duplicate, and fully suggested.</summary>
+    public bool IsReadyToConfirm() => State == BankMovementState.New && !IsFlagged && HasSuggestion;
     public Guid? TransactionId { get; private set; }
 
     /// <summary>The sync linked it to the only matching hand-typed transaction; the owner can undo it.</summary>
