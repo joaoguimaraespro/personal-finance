@@ -545,6 +545,26 @@ namespace Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("state");
 
+                    b.Property<Guid?>("SuggestedCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_category_id");
+
+                    b.Property<Guid?>("SuggestedCounterAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_counter_account_id");
+
+                    b.Property<string>("SuggestedType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("suggested_type");
+
+                    b.Property<string>("SuggestionSource")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("suggestion_source");
+
                     b.Property<Guid?>("TransactionId")
                         .HasColumnType("uuid")
                         .HasColumnName("transaction_id");

@@ -11,24 +11,46 @@ public sealed class BankInbox(IFinanceDb db) : IBankInbox
 
     public static readonly Error AccountNotFound = Error.NotFound("BankInbox.Account", "Account not found.");
 
-    public async Task<Result<InboxAddResult>> AddAsync(Guid accountId, DataSource source,
-        IReadOnlyList<IncomingMovement> batch, CancellationToken ct)
+    public async Task<Result<InboxAddResult>> AddAsync(InboxBatch batch, CancellationToken ct)
     {
-        if (!await db.Accounts.AnyAsync(a => a.Id == accountId, ct))
+        if (!await db.Accounts.AnyAsync(a => a.Id == batch.AccountId, ct))
         {
             return AccountNotFound;
         }
 
-        var identities = batch.Select(m => m.Draft.Identity.Trim()).Distinct(StringComparer.Ordinal).ToList();
+        var identities = batch.Movements.Select(m => m.Draft.Identity.Trim()).Distinct(StringComparer.Ordinal).ToList();
         var known = await db.BankMovements
-            .Where(m => m.AccountId == accountId && identities.Contains(m.Identity))
+            .Where(m => m.AccountId == batch.AccountId && identities.Contains(m.Identity))
             .Select(m => m.Identity)
             .ToListAsync(ct);
 
-        var admission = Admit(accountId, source, batch, known.ToHashSet(StringComparer.Ordinal));
+        var admission = Admit(batch.AccountId, batch.Source, batch.Movements, known.ToHashSet(StringComparer.Ordinal));
+        await SuggestAsync(admission.Movements, batch, ct);
         db.BankMovements.AddRange(admission.Movements);
         await db.SaveChangesAsync(ct);
         return admission.Result;
+    }
+
+    private async Task SuggestAsync(IReadOnlyList<BankMovement> movements, InboxBatch batch, CancellationToken ct)
+    {
+        if (movements.Count == 0)
+        {
+            return;
+        }
+
+        var keys = movements.Select(m => m.MerchantKey).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var rules = await db.CategoryRules.Where(r => keys.Contains(r.MerchantKey)).ToDictionaryAsync(r => r.MerchantKey, ct);
+        var active = await db.Categories.AsNoTracking().Where(c => c.ArchivedAtUtc == null)
+            .ToDictionaryAsync(c => c.Id, c => c.Type, ct);
+        var suffixes = batch.Movements
+            .GroupBy(m => m.Draft.Identity.Trim(), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().CounterpartyAccountSuffix, StringComparer.Ordinal);
+
+        foreach (var movement in movements)
+        {
+            movement.Suggest(Suggestions.For(movement, suffixes.GetValueOrDefault(movement.Identity), rules, active,
+                batch.OwnAccountsBySuffix));
+        }
     }
 
     /// <summary>

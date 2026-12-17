@@ -1,4 +1,5 @@
 using System.Text;
+using Finance.Domain.Transactions;
 using SharedKernel;
 
 namespace Finance.Domain.Inbox;
@@ -16,6 +17,24 @@ public enum MovementDirection
     Out = 0,
     In = 1,
 }
+
+/// <summary>Where an inbox item's suggestion came from, shown next to it.</summary>
+public enum SuggestionSource
+{
+    None = 0,
+    Rule = 1,
+    Ai = 2,
+}
+
+/// <summary>
+/// How the inbox proposes to file a movement: a category for expenses and income, the other own account for a
+/// transfer. <see cref="Source"/> says where the category or transfer target came from.
+/// </summary>
+public sealed record InboxSuggestion(
+    TransactionType Type,
+    Guid? CategoryId,
+    Guid? CounterAccountId,
+    SuggestionSource Source);
 
 /// <summary>What the bank (or a statement file) reported for one booked movement.</summary>
 public sealed record BankMovementDraft(
@@ -55,6 +74,16 @@ public sealed class BankMovement : Entity, IAuditable
     public string? Description { get; private set; }
     public string? Counterparty { get; private set; }
     public string? MerchantKey { get; private set; }
+
+    public TransactionType SuggestedType { get; private set; }
+    public Guid? SuggestedCategoryId { get; private set; }
+    public Guid? SuggestedCounterAccountId { get; private set; }
+    public SuggestionSource SuggestionSource { get; private set; }
+
+    /// <summary>The suggestion is complete enough to confirm as it is: a category, or a transfer target.</summary>
+    public bool HasSuggestion => SuggestedType == TransactionType.Transfer
+        ? SuggestedCounterAccountId is not null
+        : SuggestedCategoryId is not null;
 
     public BankMovementState State { get; private set; }
     public Guid? TransactionId { get; private set; }
@@ -103,8 +132,17 @@ public sealed class BankMovement : Entity, IAuditable
             Description = description,
             Counterparty = counterparty,
             MerchantKey = Inbox.MerchantKey.From(counterparty, description),
+            SuggestedType = draft.Direction == MovementDirection.In ? TransactionType.Income : TransactionType.Expense,
             State = BankMovementState.New,
         };
+    }
+
+    public void Suggest(InboxSuggestion suggestion)
+    {
+        SuggestedType = suggestion.Type;
+        SuggestedCategoryId = suggestion.CategoryId;
+        SuggestedCounterAccountId = suggestion.CounterAccountId;
+        SuggestionSource = suggestion.Source;
     }
 
     /// <summary>The owner accepted it: <paramref name="transactionId"/> is the ledger transaction created for it.</summary>

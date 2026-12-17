@@ -3,8 +3,21 @@ using SharedKernel;
 
 namespace Finance.Application.Abstractions;
 
-/// <summary>One movement as the bank or a statement file reported it; pending ones never enter the inbox.</summary>
-public sealed record IncomingMovement(BankMovementDraft Draft, bool IsBooked);
+/// <summary>
+/// One movement as the bank or a statement file reported it; pending ones never enter the inbox.
+/// <see cref="CounterpartyAccountSuffix"/> is the last four characters of the other side's IBAN, when given.
+/// </summary>
+public sealed record IncomingMovement(BankMovementDraft Draft, bool IsBooked, string? CounterpartyAccountSuffix = null);
+
+/// <summary>
+/// Movements for one app account. <see cref="OwnAccountsBySuffix"/> maps the IBAN suffix of each of the owner's linked
+/// bank accounts to its app account, so a movement between two of them is suggested as a transfer.
+/// </summary>
+public sealed record InboxBatch(
+    Guid AccountId,
+    DataSource Source,
+    IReadOnlyList<IncomingMovement> Movements,
+    IReadOnlyDictionary<string, Guid> OwnAccountsBySuffix);
 
 /// <summary>What happened to a batch: new inbox items, identities already seen, pending and invalid entries left out.</summary>
 public sealed record InboxAddResult(int Added, int Known, int Pending, int Invalid);
@@ -15,6 +28,5 @@ public sealed record InboxAddResult(int Added, int Known, int Pending, int Inval
 /// </summary>
 public interface IBankInbox
 {
-    Task<Result<InboxAddResult>> AddAsync(Guid accountId, DataSource source, IReadOnlyList<IncomingMovement> batch,
-        CancellationToken ct);
+    Task<Result<InboxAddResult>> AddAsync(InboxBatch batch, CancellationToken ct);
 }
