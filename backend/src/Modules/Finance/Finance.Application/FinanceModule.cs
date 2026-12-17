@@ -23,6 +23,7 @@ public static class FinanceModule
         services.AddValidatorsFromAssemblyContaining<TransactionRequestValidator>(includeInternalTypes: true);
         services.AddScoped<RecurringProposer>();
         services.AddScoped<InterestAccrualService>();
+        services.AddScoped<Abstractions.IBankInbox, Inbox.BankInbox>();
         services.AddScoped<Abstractions.ActorScope>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, FinanceNotificationSource>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, BrokerMovementNotificationSource>();
