@@ -19,8 +19,11 @@ public sealed record InboxBatch(
     IReadOnlyList<IncomingMovement> Movements,
     IReadOnlyDictionary<string, Guid> OwnAccountsBySuffix);
 
-/// <summary>What happened to a batch: new inbox items, identities already seen, pending and invalid entries left out.</summary>
-public sealed record InboxAddResult(int Added, int Known, int Pending, int Invalid);
+/// <summary>
+/// What happened to a batch: new inbox items, identities already seen, pending and invalid entries left out, and
+/// movements linked automatically to the one hand-typed transaction they match (stored, but not in the inbox).
+/// </summary>
+public sealed record InboxAddResult(int Added, int Known, int Pending, int Invalid, int Linked = 0);
 
 /// <summary>
 /// The only way bank movements reach Finance. Movements land in the inbox, never in the ledger: nothing counts until

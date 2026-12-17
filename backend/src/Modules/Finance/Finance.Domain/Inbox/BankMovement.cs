@@ -85,6 +85,12 @@ public sealed class BankMovement : Entity, IAuditable
         ? SuggestedCounterAccountId is not null
         : SuggestedCategoryId is not null;
 
+    /// <summary>Hand-typed transactions this movement may already be, closest first, while two or more could match.</summary>
+    public IReadOnlyList<Guid> DuplicateCandidates { get; private set; } = [];
+
+    /// <summary>"Likely already registered": the owner picks the matching transaction or confirms it as new.</summary>
+    public bool IsFlagged => State == BankMovementState.New && DuplicateCandidates.Count >= 2;
+
     public BankMovementState State { get; private set; }
     public Guid? TransactionId { get; private set; }
 
@@ -144,6 +150,8 @@ public sealed class BankMovement : Entity, IAuditable
         SuggestedCounterAccountId = suggestion.CounterAccountId;
         SuggestionSource = suggestion.Source;
     }
+
+    public void FlagDuplicates(IReadOnlyList<Guid> candidates) => DuplicateCandidates = [.. candidates];
 
     /// <summary>The owner accepted it: <paramref name="transactionId"/> is the ledger transaction created for it.</summary>
     public Result Confirm(Guid transactionId, DateTimeOffset now) =>

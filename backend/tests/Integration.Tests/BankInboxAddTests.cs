@@ -69,6 +69,38 @@ public sealed class BankInboxAddTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_movement_typed_by_hand_is_linked_automatically_and_stays_out_of_the_inbox()
+    {
+        await factory.OwnerAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IFinanceDb>();
+        var inbox = scope.ServiceProvider.GetRequiredService<IBankInbox>();
+        var account = Account.Create("Inbox duplicate bank", AccountKind.Bank, "EUR", 0m, new DateOnly(2026, 1, 1));
+        db.Accounts.Add(account);
+        var category = await db.Categories.FirstAsync(c => c.Type == CategoryType.Expense && c.ArchivedAtUtc == null);
+        var typed = Transaction.Create(new TransactionDraft(TransactionType.Expense, new DateOnly(2026, 12, 13), 12.50m,
+            "EUR", account.Id, category.Id, Description: "Lunch"), DataSource.Manual).Value;
+        db.Transactions.Add(typed);
+        await db.SaveChangesAsync(CancellationToken.None);
+        var transactionsBefore = await db.Transactions.IgnoreQueryFilters().CountAsync();
+
+        var result = await inbox.AddAsync(Batch(account.Id, [Booked("dup-a"), Booked("dup-b")]), CancellationToken.None);
+
+        result.Value.ShouldBe(new InboxAddResult(Added: 1, Known: 0, Pending: 0, Invalid: 0, Linked: 1));
+        var stored = await db.BankMovements.AsNoTracking().Where(m => m.AccountId == account.Id)
+            .OrderBy(m => m.Identity).ToListAsync();
+        stored[0].State.ShouldBe(BankMovementState.Linked);
+        stored[0].LinkedAutomatically.ShouldBeTrue();
+        stored[0].TransactionId.ShouldBe(typed.Id);
+        stored[1].State.ShouldBe(BankMovementState.New);
+        (await db.Transactions.IgnoreQueryFilters().CountAsync()).ShouldBe(transactionsBefore);
+
+        var again = await inbox.AddAsync(Batch(account.Id, [Booked("dup-c")]), CancellationToken.None);
+
+        again.Value.Linked.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task An_unknown_account_is_refused()
     {
         using var scope = factory.Services.CreateScope();

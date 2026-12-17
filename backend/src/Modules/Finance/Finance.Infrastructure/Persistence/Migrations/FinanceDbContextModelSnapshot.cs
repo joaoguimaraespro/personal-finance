@@ -518,6 +518,11 @@ namespace Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("direction");
 
+                    b.PrimitiveCollection<Guid[]>("DuplicateCandidates")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("duplicate_candidates");
+
                     b.Property<string>("Identity")
                         .IsRequired()
                         .HasMaxLength(200)

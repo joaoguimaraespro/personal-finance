@@ -5,7 +5,7 @@ using SharedKernel;
 
 namespace Finance.Application.Inbox;
 
-public sealed class BankInbox(IFinanceDb db) : IBankInbox
+public sealed class BankInbox(IFinanceDb db, TimeProvider clock) : IBankInbox
 {
     public sealed record Admission(IReadOnlyList<BankMovement> Movements, InboxAddResult Result);
 
@@ -13,7 +13,9 @@ public sealed class BankInbox(IFinanceDb db) : IBankInbox
 
     public async Task<Result<InboxAddResult>> AddAsync(InboxBatch batch, CancellationToken ct)
     {
-        if (!await db.Accounts.AnyAsync(a => a.Id == batch.AccountId, ct))
+        var currency = await db.Accounts.Where(a => a.Id == batch.AccountId).Select(a => a.Currency)
+            .FirstOrDefaultAsync(ct);
+        if (currency is null)
         {
             return AccountNotFound;
         }
@@ -26,9 +28,42 @@ public sealed class BankInbox(IFinanceDb db) : IBankInbox
 
         var admission = Admit(batch.AccountId, batch.Source, batch.Movements, known.ToHashSet(StringComparer.Ordinal));
         await SuggestAsync(admission.Movements, batch, ct);
+        var linked = DuplicateFinder.Resolve(admission.Movements,
+            await LedgerCandidatesAsync(batch.AccountId, currency, admission.Movements, ct), clock.GetUtcNow());
         db.BankMovements.AddRange(admission.Movements);
         await db.SaveChangesAsync(ct);
-        return admission.Result;
+        return admission.Result with { Added = admission.Result.Added - linked, Linked = linked };
+    }
+
+    private async Task<List<LedgerCandidate>> LedgerCandidatesAsync(Guid accountId, string accountCurrency,
+        IReadOnlyList<BankMovement> movements, CancellationToken ct)
+    {
+        if (movements.Count == 0)
+        {
+            return [];
+        }
+
+        var from = movements.Min(m => m.BookedOn).AddDays(-DuplicateFinder.WindowDays);
+        var to = movements.Max(m => m.BookedOn).AddDays(DuplicateFinder.WindowDays);
+        var rows = await db.Transactions.AsNoTracking()
+            .Where(t => (t.AccountId == accountId || t.CounterAccountId == accountId) &&
+                        t.OccurredOn >= from && t.OccurredOn <= to &&
+                        !db.BankMovements.Any(b => b.TransactionId == t.Id))
+            .Select(t => new
+            {
+                t.Id, t.OccurredOn, t.AccountId, t.CounterAccountId, t.Type, t.IsRefund, t.FromOutside, t.BaseAmount,
+                t.OriginalAmount,
+            })
+            .ToListAsync(ct);
+
+        return rows
+            .Select(t => DuplicateFinder.DirectionOn(accountId, t.AccountId, t.CounterAccountId, t.Type, t.IsRefund,
+                    t.FromOutside) is { } direction
+                ? new LedgerCandidate(t.Id, t.OccurredOn,
+                    accountCurrency == Currency.Base ? t.BaseAmount : t.OriginalAmount, direction)
+                : null)
+            .OfType<LedgerCandidate>()
+            .ToList();
     }
 
     private async Task SuggestAsync(IReadOnlyList<BankMovement> movements, InboxBatch batch, CancellationToken ct)
