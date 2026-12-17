@@ -84,26 +84,32 @@ the same merchant and check that Groceries is suggested and marked as learned.
 
 ---
 
-### User Story 3 - Flag movements already entered by hand (Priority: P1)
+### User Story 3 - Movements already entered by hand stay out of the inbox (Priority: P1)
 
-The owner sometimes types an expense right away. When the same movement later arrives from the bank, the inbox
-flags it as a likely duplicate and offers to link it to the existing transaction instead of creating a new one.
+The owner sometimes types an expense right away. When the same movement later arrives from the bank, the app links
+it to that transaction by itself, so the inbox only holds what is not registered yet. When more than one typed
+transaction could be the match, the inbox asks which one.
 
 **Why this priority**: Double counting would make budgets and reports wrong, which is worse than not syncing at all.
 
 **Independent Test**: Enter a manual expense of 12.50 on an account; sync a bank movement of 12.50 on the same
-account two days later; check that the inbox item is flagged and that "link" creates no new transaction.
+account two days later; check that it does not appear in the inbox, is listed under "linked automatically", and that
+no new transaction exists.
 
 **Acceptance Scenarios**:
 
-1. **Given** a manual transaction on account A for amount M on day D, **When** a bank movement on A for M dated
-   within 3 days of D arrives, **Then** the inbox item is flagged "likely already registered" and shows that
-   transaction.
-2. **Given** a flagged item, **When** the owner chooses "link", **Then** no new transaction is created, the item leaves
-   the inbox, and the bank movement is recorded against the existing transaction so it is not proposed again.
-3. **Given** a flagged item, **When** the owner decides it is a different expense and confirms it, **Then** a new
+1. **Given** exactly one manual transaction on account A for amount M within 3 days of a bank movement on A for M,
+   **When** the movement arrives, **Then** it is linked to that transaction automatically, never enters the inbox,
+   and appears in a "linked automatically" list.
+2. **Given** an automatic link, **When** the owner undoes it, **Then** the movement goes to the inbox as a new item and
+   the transaction is no longer linked to it.
+3. **Given** two or more manual transactions that could match, **When** the movement arrives, **Then** it enters the
+   inbox flagged "likely already registered", showing the candidates; choosing one links it and creates nothing.
+4. **Given** a flagged item, **When** the owner decides it is a different expense and confirms it, **Then** a new
    transaction is created.
-4. **Given** a flagged item, **When** "confirm all" runs, **Then** flagged items stay in the inbox.
+5. **Given** a flagged item, **When** "confirm all" runs, **Then** flagged items stay in the inbox.
+6. **Given** a newly linked account whose earlier months were partly typed by hand, **When** the first sync reads
+   those months, **Then** the typed ones are linked automatically and only the missing ones reach the inbox.
 
 ---
 
@@ -123,15 +129,19 @@ connection shows the consent expiry date; move the clock to 14 days before expir
 1. **Given** the provider credentials are configured, **When** the owner starts "link a bank" and picks Revolut,
    Santander Totta, Millennium BCP or Caixa Geral de Depósitos, **Then** they are sent to the bank's consent page and,
    on return, see the shared accounts to map to app accounts.
-2. **Given** a linked account, **When** the owner sets the start date at linking, **Then** the first sync reads
-   movements from that date only (default: the first day of the current month).
-3. **Given** the owner finishes linking and maps an account, **When** they save the mapping, **Then** the first sync
+2. **Given** the shared accounts, **When** the owner maps one, **Then** they can pick an account that already exists
+   in the app (its history and balance are kept) or create a new app account prefilled from the bank account (bank
+   name, currency, type).
+3. **Given** a linked account, **When** the owner sets the start date at linking, **Then** the first sync reads
+   movements from that date (default: 90 days back, or the oldest date the bank allows if that is later), so expenses
+   that were never registered are caught up.
+4. **Given** the owner finishes linking and maps an account, **When** they save the mapping, **Then** the first sync
    starts immediately and its movements appear in the inbox without waiting for the schedule.
-4. **Given** a consent that expires in 14 days or less, **When** the owner opens the app, **Then** a notification asks
+5. **Given** a consent that expires in 14 days or less, **When** the owner opens the app, **Then** a notification asks
    them to renew it; after it expires, the connection is marked "needs attention" and syncs stop until renewed.
-5. **Given** the bank refuses a sync, **When** the error is stored, **Then** the connection shows a message without
+6. **Given** the bank refuses a sync, **When** the error is stored, **Then** the connection shows a message without
    credentials or raw bank data and the next attempt backs off.
-6. **Given** a linked connection, **When** the owner removes it, **Then** syncing stops, stored tokens are deleted,
+7. **Given** a linked connection, **When** the owner removes it, **Then** syncing stops, stored tokens are deleted,
    and confirmed transactions stay in the ledger.
 
 ---
@@ -190,7 +200,8 @@ movements appear in the inbox; upload the same file again and check that nothing
 - **FR-003**: Provider keys and bank consent tokens MUST be stored encrypted, never returned by the API, logged,
   exported, or exposed to AI clients.
 - **FR-004**: The owner MUST be able to link, rename, pause, renew and remove a bank connection, and map each shared
-  bank account to one app account.
+  bank account to one app account: either an account that already exists in the app, or a new one created from the
+  bank account's details.
 - **FR-005**: The app MUST sync an account right away when it is linked and mapped to an app account, then each
   active connection on a schedule within the bank's daily limits (at most 4 background reads per account per day)
   and on demand, and back off after failures.
@@ -227,8 +238,10 @@ movements appear in the inbox; upload the same file again and check that nothing
 
 **Duplicates**
 
-- **FR-019**: An item MUST be flagged as a likely duplicate when a ledger transaction exists on the same app account,
-  with the same amount and direction, dated within 3 days, that is not already linked to a bank movement.
+- **FR-019**: A movement MUST be linked automatically, without entering the inbox, when exactly one ledger transaction
+  exists on the same app account, with the same amount and direction, dated within 3 days, not already linked to a
+  bank movement. With two or more such transactions it MUST enter the inbox flagged as a likely duplicate, showing the
+  candidates.
 - **FR-020**: Linking a flagged item to a transaction MUST record the movement against it, so the movement is never
   proposed again.
 
@@ -243,6 +256,8 @@ movements appear in the inbox; upload the same file again and check that nothing
   provider keys or consent tokens.
 - **FR-023**: Movement identities of confirmed, linked and ignored items MUST be kept as long as the connection's data
   is kept, so a movement never returns to the inbox.
+- **FR-024**: Automatic links MUST be listed for the owner and each MUST be undoable; undoing sends the movement to
+  the inbox as a new item.
 
 ### Key Entities
 
@@ -281,8 +296,9 @@ movements appear in the inbox; upload the same file again and check that nothing
 - **Single owner**: the app has one owner (constitution), so the free personal mode fits: the owner registers their
   own provider application and enters its keys in the app. No provider account is shared or resold.
 - **Desktop app**: syncs run only while the desktop app is open; on a server install, the existing job host runs them.
-- **First sync**: starts from a date the owner picks when linking (default: the first day of the current month), so
-  earlier, already typed months are not flooded.
+- **First sync**: starts from a date the owner picks when linking (default: 90 days back, capped by what the bank
+  returns), so expenses never registered are caught up; movements already typed by hand are linked automatically
+  (FR-019), so the inbox is not flooded.
 - **Duplicate window**: 3 days, the usual gap between a card payment and its booking.
 - **Merchant key**: the counterparty name when the bank gives one, otherwise the description normalised (case,
   digits, card and reference numbers removed).

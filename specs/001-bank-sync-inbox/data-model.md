@@ -24,7 +24,8 @@ row and its tokens (and calls `DELETE /sessions/{id}`).
 ### `bank_accounts` (`BankAccountLink`)
 
 `connection_id`, `provider_account_id` (opaque uid), `masked_iban` (last 4 only), `currency`, `app_account_id`
-(nullable until mapped), `sync_from` (date), `last_booked_on`.
+(nullable until mapped; an existing app account or one created from the bank account), `sync_from` (date,
+default 90 days back), `last_booked_on`.
 
 ### Provider settings
 
@@ -48,12 +49,13 @@ row and its tokens (and calls `DELETE /sessions/{id}`).
 | `merchant_key` | normalised (R6) |
 | `state` | `New`, `Confirmed`, `Linked`, `Ignored` |
 | `suggested_type`, `suggested_category_id`, `suggestion_source` | `Rule`, `Ai`, `None` |
-| `duplicate_of_transaction_id` | nullable, set by the duplicate check while `New` |
+| `duplicate_candidates` | transaction ids when two or more could match (flag while `New`) |
+| `linked_automatically` | true when the sync linked it to the only matching transaction (FR-019) |
 | `transaction_id` | set when `Confirmed` or `Linked` |
 | `decided_at_utc` | |
 
 Transitions: `New → Confirmed` (creates a transaction), `New → Linked` (points at an existing one), `New → Ignored`,
-`Ignored → New` (undo). `Confirmed`/`Linked` are final; deleting the transaction keeps the movement (FR-013).
+`Ignored → New` (undo), `Linked → New` (undo of an automatic link, FR-024; clears the link). `Confirmed`/`Linked` are final; deleting the transaction keeps the movement (FR-013).
 
 ### `category_rules` (`CategoryRule`)
 

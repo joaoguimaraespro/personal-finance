@@ -7,7 +7,8 @@ provider keys, session ids or full IBANs.
 
 | Method | Path | Body / query | Result |
 |---|---|---|---|
-| GET | `/api/inbox` | `?state=New` (default), `Ignored`; `?accountId=` | items: id, account, bookedOn, amount, currency, direction, description, counterparty, suggestedType, suggestedCategoryId, suggestionSource, duplicateOf {id, occurredOn, description} |
+| GET | `/api/inbox` | `?state=New` (default), `Ignored`, `AutoLinked`; `?accountId=` | items: id, account, bookedOn, amount, currency, direction, description, counterparty, suggestedType, suggestedCategoryId, suggestionSource, duplicateCandidates [{id, occurredOn, description}], linkedTransaction |
+| POST | `/api/inbox/{id}/unlink` | | 204 (undo an automatic link: `Linked → New`) |
 | GET | `/api/inbox/count` | | `{ new: n }` |
 | POST | `/api/inbox/{id}/confirm` | optional `{ type, categoryId, description, nature, counterAccountId }` | 201 `{ transactionId }`; 409 if not `New` |
 | POST | `/api/inbox/confirm-all` | `{ ids?: [] }` (default: all `New` with a suggestion and no duplicate flag) | `{ confirmed, skipped }` |
@@ -33,7 +34,7 @@ provider keys, session ids or full IBANs.
 | POST | `/api/banks/connections` | `{ bank, country, displayName }` | `{ id, redirectUrl }` (consent page) |
 | GET | `/api/banks/callback` | `?code&state` (from the bank) | redirect to `/connections?bank={id}` |
 | GET | `/api/banks/connections` | | id, displayName, bank, status, consentExpiresOn, lastSync, lastError, accounts[] |
-| PUT | `/api/banks/accounts/{id}` | `{ appAccountId, syncFrom }` | 204 |
+| PUT | `/api/banks/accounts/{id}` | `{ appAccountId }` or `{ createAccount: { name, type } }`, plus `syncFrom` | 204; queues the first sync |
 | POST | `/api/banks/connections/{id}/sync` | | 202 |
 | POST | `/api/banks/connections/{id}/renew` | | `{ redirectUrl }` |
 | PATCH | `/api/banks/connections/{id}` | `{ displayName?, paused? }` | 204 |
