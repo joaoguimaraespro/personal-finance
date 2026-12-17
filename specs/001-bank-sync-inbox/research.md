@@ -13,9 +13,14 @@
   - *Salt Edge, Tink, Yapily*: business contracts and pricing, not personal use.
   - *Direct bank PSD2 APIs*: need a licensed TPP and eIDAS certificates.
   - *Statement files only*: kept as the fallback (story 5), not the main path.
-- **To verify in task T001, before the ADR is accepted**: the four banks appear in `GET /aspsps?country=PT`
-  (Revolut may be listed under LT), the maximum consent validity per bank, daily background-read limits, and the
-  current official terms of restricted mode. A bank that is not covered uses statement files only, and the ADR says so.
+- **Verified in T001 (2026-12-17)**, recorded in [ADR-0014](../../docs/adr/0014-read-only-bank-integrations.md):
+  - Coverage (provider ASPSP list, PT): Revolut, Santander Totta, Millennium BCP and Caixa Geral de Depósitos, all for
+    personal accounts, 180-day maximum consent. The three Portuguese banks are flagged beta; Revolut is not. No bank is
+    file-only.
+  - Terms: free; production limited to linked accounts "for the personal use of private individuals"; no commercial
+    use.
+  - Unattended reads: "many ASPSPs" allow 4 a day; the provider recommends fetching again after 6 hours.
+  - Payments in production need a PISP licence, so an owner's application cannot initiate them.
 
 ## R2. Read-only by construction
 
@@ -33,7 +38,9 @@
 - **Decision**: Each request carries a short-lived JWT (RS256) signed with the owner's application private key,
   `kid` = application id, built with `System.Security.Cryptography` (no new package). The key and the session id are
   stored encrypted with Data Protection, like broker credentials.
-- **Open detail**: the exact claims (`iss`, `aud`, `iat`, `exp`) are taken from the official API reference in T001.
+- **Verified claims**: header `typ: JWT`, `alg: RS256` (the only one supported), `kid: <application id>`; body
+  `iss: enablebanking.com`, `aud: api.enablebanking.com`, `iat`, `exp`; maximum lifetime 24 h (we use 1 h).
+  Base URL `https://api.enablebanking.com`.
 
 ## R4. Pagination and sync window
 
@@ -45,7 +52,8 @@
 
 ## R5. Movement identity (FR-009)
 
-- **Decision**: `entry_reference` (or `transaction_id`) when the bank gives one; otherwise a SHA-256 of
+- **Decision**: `entry_reference` when the bank gives one (unique per account, not globally; `transaction_id` is
+  only for fetching details and is never an identity); otherwise a SHA-256 of
   account + booking date + amount + currency + normalised description + index among identical movements that day.
   Stored per bank account with a unique index. Statement-file rows use the same fallback identity, so a file row and a
   synced movement for the same payment collide and are not doubled (story 5, scenario 3) when the description
