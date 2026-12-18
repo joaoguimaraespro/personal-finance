@@ -1552,6 +1552,24 @@
    "ignored": "Movement ignored",
    "restored": "Movement back in the inbox",
    "unlinked": "Link undone: the movement is back in the inbox"
-  }
+  },
+  "rules": "Rules"
+ },
+ "rules": {
+  "title": "Category rules",
+  "subtitle": "Learned from what you confirm: the next movement from each merchant gets the same type and category.",
+  "back": "Back to the inbox",
+  "loadError": "The rules could not be loaded.",
+  "loading": "Loading the rules…",
+  "empty": "No rules yet",
+  "emptyHint": "Confirm a movement in the inbox and its merchant gets a rule here.",
+  "used": "Used",
+  "lastUsed": "last on {{date}}",
+  "type": "Type",
+  "category": "Category",
+  "delete": "Delete rule",
+  "deleteConfirm": "Delete the rule for “{{merchant}}”? Its next movements arrive without a suggestion.",
+  "saved": "Rule saved",
+  "deleted": "Rule deleted"
  }
 }

@@ -53,16 +53,16 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
       [title]="'nav.inbox' | translate"
       [subtitle]="'inbox.subtitle' | translate"
     >
-      @if (list() === 'New' && items().length) {
-        <button
-          hlmBtn
-          class="self-start sm:self-auto"
-          [disabled]="busy()"
-          (click)="run(api.confirmAllInbox(), 'confirmAll')"
-        >
-          <ng-icon name="lucideCheckCheck" />{{ 'inbox.confirmAll' | translate }}
-        </button>
-      }
+      <div class="flex flex-wrap gap-2 self-start sm:self-auto">
+        <a hlmBtn variant="outline" routerLink="/inbox/rules">
+          <ng-icon name="lucideBookOpen" />{{ 'inbox.rules' | translate }}
+        </a>
+        @if (list() === 'New' && items().length) {
+          <button hlmBtn [disabled]="busy()" (click)="run(api.confirmAllInbox(), 'confirmAll')">
+            <ng-icon name="lucideCheckCheck" />{{ 'inbox.confirmAll' | translate }}
+          </button>
+        }
+      </div>
     </app-page-header>
 
     <div class="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">

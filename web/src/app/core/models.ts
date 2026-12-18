@@ -1065,3 +1065,22 @@ export interface InboxConfirmRequest {
   counterAccountId?: string | null;
   description?: string | null;
 }
+
+/** A merchant rule learned from confirmations: later movements from the merchant get its type and category. */
+export interface CategoryRule {
+  id: string;
+  merchantKey: string;
+  type: TransactionType;
+  categoryId: string | null;
+  nature: ExpenseNature | null;
+  counterAccountId: string | null;
+  hits: number;
+  lastUsed: string;
+}
+
+export interface CategoryRuleRequest {
+  type: TransactionType;
+  categoryId: string | null;
+  nature: ExpenseNature | null;
+  counterAccountId: string | null;
+}

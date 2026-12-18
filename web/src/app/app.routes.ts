@@ -44,6 +44,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/inbox/inbox').then((m) => m.InboxComponent),
       },
       {
+        path: 'inbox/rules',
+        loadComponent: () => import('./features/inbox/rules').then((m) => m.RulesComponent),
+      },
+      {
         path: 'recurring',
         loadComponent: () =>
           import('./features/recurring/recurring').then((m) => m.RecurringComponent),

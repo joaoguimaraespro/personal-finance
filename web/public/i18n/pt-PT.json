@@ -1552,6 +1552,24 @@
    "ignored": "Movimento ignorado",
    "restored": "Movimento de volta à caixa de entrada",
    "unlinked": "Associação desfeita: o movimento voltou à caixa de entrada"
-  }
+  },
+  "rules": "Regras"
+ },
+ "rules": {
+  "title": "Regras de categorias",
+  "subtitle": "Aprendidas com o que confirma: o próximo movimento de cada comerciante recebe o mesmo tipo e categoria.",
+  "back": "Voltar à caixa de entrada",
+  "loadError": "Não foi possível carregar as regras.",
+  "loading": "A carregar as regras…",
+  "empty": "Ainda sem regras",
+  "emptyHint": "Confirme um movimento na caixa de entrada e o comerciante passa a ter uma regra aqui.",
+  "used": "Usada",
+  "lastUsed": "última vez a {{date}}",
+  "type": "Tipo",
+  "category": "Categoria",
+  "delete": "Apagar regra",
+  "deleteConfirm": "Apagar a regra de “{{merchant}}”? Os próximos movimentos chegam sem sugestão.",
+  "saved": "Regra guardada",
+  "deleted": "Regra apagada"
  }
 }

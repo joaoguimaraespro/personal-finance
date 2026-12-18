@@ -41,6 +41,8 @@ import {
   Goal,
   ImportPreview,
   ImportSummary,
+  CategoryRule,
+  CategoryRuleRequest,
   InboxConfirmRequest,
   InboxItem,
   InboxList,
@@ -207,6 +209,10 @@ export class Api {
   ignoreInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/ignore`, {});
   restoreInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/restore`, {});
   unlinkInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/unlink`, {});
+  inboxRules = () => this.http.get<CategoryRule[]>('/api/inbox/rules');
+  updateInboxRule = (id: string, body: CategoryRuleRequest) =>
+    this.http.put<void>(`/api/inbox/rules/${id}`, body);
+  deleteInboxRule = (id: string) => this.http.delete<void>(`/api/inbox/rules/${id}`);
 
   // Recurring
   recurring = () => this.http.get<Recurring[]>('/api/recurring');
