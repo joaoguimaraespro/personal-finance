@@ -1,3 +1,4 @@
+using Integrations.Application.Banks;
 using Integrations.Application.Connections;
 using Integrations.Application.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,9 @@ public interface IIntegrationsDb
 {
     DbSet<BrokerConnection> Connections { get; }
     DbSet<SyncJob> SyncJobs { get; }
+    DbSet<BankConnection> BankConnections { get; }
+    DbSet<BankAccountLink> BankAccounts { get; }
+    DbSet<BankSyncJob> BankSyncJobs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

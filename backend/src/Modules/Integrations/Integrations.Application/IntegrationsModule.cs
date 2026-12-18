@@ -12,6 +12,8 @@ public static class IntegrationsModule
         services.AddValidatorsFromAssemblyContaining<CreateConnectionValidator>();
         services.AddSingleton<SyncQueue>();
         services.AddScoped<SyncPipeline>();
+        services.AddScoped<Banks.BankAccountSync>();
+        services.AddScoped<Banks.BankSyncPipeline>();
         services.AddScoped<PortfolioInstrumentSource>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, Connections.ConnectionNotificationSource>();
         return services;

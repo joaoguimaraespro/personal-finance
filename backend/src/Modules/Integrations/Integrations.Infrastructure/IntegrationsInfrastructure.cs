@@ -72,6 +72,7 @@ public static class IntegrationsInfrastructure
         services.AddSingleton<ICredentialProtector, DataProtectionCredentialProtector>();
         services.AddSingleton<RateGate>();
         services.AddScoped<IInvestmentProviderFactory, InvestmentProviderFactory>();
+        services.AddScoped<Application.Banks.IBankProviderFactory, Banks.BankProviderFactory>();
         services.AddSingleton<ICsvHistoryParser, Trading212CsvHistoryParser>();
 
         // Add-transaction autofill. Keys come from environment configuration only (MarketData__*); without them

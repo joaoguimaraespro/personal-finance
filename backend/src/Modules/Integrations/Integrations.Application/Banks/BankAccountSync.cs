@@ -1,0 +1,82 @@
+using Finance.Application.Abstractions;
+using Finance.Domain.Inbox;
+using Integrations.Application.Contracts;
+using SharedKernel;
+
+namespace Integrations.Application.Banks;
+
+/// <summary>Reads one mapped bank account and hands its booked movements to the Finance inbox.</summary>
+public sealed class BankAccountSync(IBankInbox inbox)
+{
+    private const int MaxPages = 500;
+
+    public async Task<Result<InboxAddResult>> SyncAsync(IBankProvider provider, string sessionId,
+        BankAccountLink link, IReadOnlyDictionary<string, Guid> ownAccountsBySuffix, DateOnly from,
+        CancellationToken ct)
+    {
+        if (link.AppAccountId is not { } appAccountId)
+        {
+            return Result.Success(new InboxAddResult(0, 0, 0, 0));
+        }
+
+        var booked = await ReadBookedAsync(provider, sessionId, link.ProviderAccountId, from, ct);
+        var movements = ToMovements(booked);
+        var added = await inbox.AddAsync(new InboxBatch(appAccountId, DataSource.Bank, movements, ownAccountsBySuffix),
+            ct);
+        if (added.IsSuccess && movements.Count > 0)
+        {
+            link.ReadUntil(movements.Max(m => m.Draft.BookedOn));
+        }
+
+        return added;
+    }
+
+    public static IReadOnlyList<IncomingMovement> ToMovements(IEnumerable<BankTransaction> booked)
+    {
+        var sameDay = new Dictionary<string, int>(StringComparer.Ordinal);
+        var movements = new List<IncomingMovement>();
+        foreach (var t in booked.Where(t => t.IsBooked))
+        {
+            var signed = t.IsCredit ? t.Amount : -t.Amount;
+            var description = t.Description ?? t.CounterpartyName;
+            string identity;
+            if (string.IsNullOrWhiteSpace(t.EntryReference))
+            {
+                var key = MovementIdentity.Fallback(t.BookingDate, signed, t.Currency, description, 0);
+                var index = sameDay.GetValueOrDefault(key);
+                sameDay[key] = index + 1;
+                identity = MovementIdentity.Fallback(t.BookingDate, signed, t.Currency, description, index);
+            }
+            else
+            {
+                identity = MovementIdentity.FromReference(t.EntryReference);
+            }
+
+            movements.Add(new IncomingMovement(
+                new BankMovementDraft(identity, t.BookingDate, t.ValueDate, t.Amount, t.Currency,
+                    t.IsCredit ? MovementDirection.In : MovementDirection.Out, t.Description, t.CounterpartyName),
+                IsBooked: true, t.CounterpartyIbanSuffix));
+        }
+
+        return movements;
+    }
+
+    private static async Task<List<BankTransaction>> ReadBookedAsync(IBankProvider provider, string sessionId,
+        string accountId, DateOnly from, CancellationToken ct)
+    {
+        var booked = new List<BankTransaction>();
+        string? continuation = null;
+        for (var pages = 0; pages < MaxPages; pages++)
+        {
+            var page = await provider.GetTransactionsAsync(sessionId, accountId, from, continuation, ct);
+            booked.AddRange(page.Transactions.Where(t => t.IsBooked && t.BookingDate >= from));
+            continuation = page.ContinuationKey;
+            if (continuation is null)
+            {
+                return booked;
+            }
+        }
+
+        throw new ProviderUnavailableException("The bank kept returning more pages than expected.");
+    }
+}
