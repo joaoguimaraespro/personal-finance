@@ -1,0 +1,329 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideTranslateService } from '@ngx-translate/core';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Category, InboxItem, InboxList } from '../../core/models';
+import { NotificationItem, Notifications, inboxCount } from '../../core/notifications';
+import { InboxComponent } from './inbox';
+
+const categories: Category[] = [
+  category('c-groceries', 'custom-groceries', 'Supermercado', 'Expense'),
+  category('c-restaurants', 'custom-restaurants', 'Restaurantes', 'Expense'),
+  category('c-salary', 'custom-salary', 'Ordenado', 'Income'),
+];
+
+function category(id: string, key: string, name: string, type: 'Expense' | 'Income'): Category {
+  return {
+    id,
+    key,
+    name,
+    type,
+    defaultNature: null,
+    parentId: null,
+    isSystem: false,
+    color: null,
+    icon: null,
+    archived: false,
+    renamed: false,
+  };
+}
+
+function item(id: string, over: Partial<InboxItem> = {}): InboxItem {
+  return {
+    id,
+    accountId: 'acc-1',
+    accountName: 'Conta Exemplo',
+    bookedOn: '2026-12-10',
+    amount: 42.4,
+    currency: 'EUR',
+    direction: 'Out',
+    description: 'COMPRA SUPERMERCADO EXEMPLO',
+    counterparty: null,
+    suggestedType: 'Expense',
+    suggestedCategoryId: 'c-groceries',
+    suggestedCounterAccountId: null,
+    suggestionSource: 'Rule',
+    isFlagged: false,
+    duplicateCandidates: [],
+    linkedTransaction: null,
+    ...over,
+  };
+}
+
+const waiting: InboxItem[] = [
+  item('m-rule'),
+  item('m-none', {
+    description: 'CAFE EXEMPLO',
+    amount: 2.4,
+    suggestedCategoryId: null,
+    suggestionSource: 'None',
+  }),
+  item('m-dup', {
+    description: 'RESTAURANTE EXEMPLO',
+    amount: 30,
+    suggestedCategoryId: 'c-restaurants',
+    isFlagged: true,
+    duplicateCandidates: [
+      { id: 't-1', occurredOn: '2026-12-09', description: 'Jantar', amount: 30 },
+      { id: 't-2', occurredOn: '2026-12-11', description: 'Almoço', amount: 30 },
+    ],
+  }),
+];
+
+describe('InboxComponent', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<InboxComponent>;
+
+  beforeAll(() => {
+    Element.prototype.scrollIntoView ??= () => {};
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTranslateService(),
+        provideRouter([]),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+  };
+
+  const respondList = async (state: InboxList, items: InboxItem[]) => {
+    await settle();
+    http.expectOne((r) => r.url === '/api/inbox' && r.params.get('state') === state).flush(items);
+    await settle();
+  };
+
+  async function open(items: InboxItem[] = waiting) {
+    fixture = TestBed.createComponent(InboxComponent);
+    await settle();
+    http.expectOne((r) => r.url === '/api/categories').flush(categories);
+    await respondList('New', items);
+  }
+
+  const el = (): HTMLElement => fixture.nativeElement;
+  const row = (id: string) => el().querySelector<HTMLElement>(`[data-item="${id}"]`);
+  const button = (scope: HTMLElement | null, text: string) => {
+    const found = [...(scope ?? el()).querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === text || b.getAttribute('aria-label') === text,
+    );
+    if (!found) throw new Error(`No button "${text}"`);
+    return found;
+  };
+  const tab = (list: InboxList) => button(null, `inbox.tabs.${list}`);
+
+  it('lists waiting items with the source of each suggestion', async () => {
+    await open();
+
+    expect(row('m-rule')?.textContent).toContain('COMPRA SUPERMERCADO EXEMPLO');
+    expect(row('m-rule')?.textContent).toContain('inbox.source.Rule');
+    expect(row('m-none')?.textContent).toContain('inbox.source.None');
+    expect(row('m-rule')?.textContent).toContain('Conta Exemplo');
+  });
+
+  it('shows a flagged item with the transactions it may duplicate', async () => {
+    await open();
+
+    const flagged = row('m-dup');
+    expect(flagged?.textContent).toContain('inbox.flagged');
+    expect(flagged?.textContent).toContain('Jantar');
+    expect(flagged?.textContent).toContain('Almoço');
+  });
+
+  it('confirms an item with its suggestion', async () => {
+    await open();
+
+    button(row('m-rule'), 'inbox.confirm').click();
+    await settle();
+    const req = http.expectOne('/api/inbox/m-rule/confirm');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    req.flush({ transactionId: 't-new' });
+    await respondList('New', waiting.slice(1));
+
+    expect(row('m-rule')).toBeNull();
+  });
+
+  it('confirms with a category changed inline', async () => {
+    await open();
+
+    el().querySelector<HTMLButtonElement>('#inbox-category-m-rule')?.click();
+    await settle();
+    const option = [...document.querySelectorAll<HTMLElement>('[role=option]')].find(
+      (o) => o.textContent?.trim() === 'Restaurantes',
+    );
+    option?.click();
+    await settle();
+    button(row('m-rule'), 'inbox.confirm').click();
+    await settle();
+
+    const req = http.expectOne('/api/inbox/m-rule/confirm');
+    expect(req.request.body).toEqual({ categoryId: 'c-restaurants' });
+    req.flush({ transactionId: 't-new' });
+    await respondList('New', waiting.slice(1));
+  });
+
+  it('only offers categories of the movement direction', async () => {
+    await open([
+      item('m-in', { direction: 'In', suggestedType: 'Income', suggestedCategoryId: null }),
+    ]);
+
+    el().querySelector<HTMLButtonElement>('#inbox-category-m-in')?.click();
+    await settle();
+    const labels = [...document.querySelectorAll<HTMLElement>('[role=option]')].map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(labels).toContain('Ordenado');
+    expect(labels).not.toContain('Supermercado');
+  });
+
+  it('cannot confirm an expense or income without a category', async () => {
+    await open();
+
+    expect(button(row('m-none'), 'inbox.confirm').disabled).toBe(true);
+    expect(button(row('m-rule'), 'inbox.confirm').disabled).toBe(false);
+  });
+
+  it('confirms all suggested items at once', async () => {
+    await open();
+
+    button(null, 'inbox.confirmAll').click();
+    await settle();
+    const req = http.expectOne('/api/inbox/confirm-all');
+    expect(req.request.method).toBe('POST');
+    req.flush({ confirmed: 1, skipped: 2 });
+    await respondList('New', waiting.slice(1));
+  });
+
+  it('links a flagged item to the candidate the owner picks', async () => {
+    await open();
+
+    const candidate = row('m-dup')?.querySelector<HTMLElement>('[data-candidate="t-2"]') ?? null;
+    button(candidate, 'inbox.linkThis').click();
+    await settle();
+
+    const req = http.expectOne('/api/inbox/m-dup/link');
+    expect(req.request.body).toEqual({ transactionId: 't-2' });
+    req.flush(null);
+    await respondList('New', waiting.slice(0, 2));
+  });
+
+  it('ignores an item', async () => {
+    await open();
+
+    button(row('m-none'), 'inbox.ignore').click();
+    await settle();
+
+    const req = http.expectOne('/api/inbox/m-none/ignore');
+    expect(req.request.method).toBe('POST');
+    req.flush(null);
+    await respondList('New', [waiting[0], waiting[2]]);
+  });
+
+  it('restores an ignored item from the ignored tab', async () => {
+    await open();
+
+    tab('Ignored').click();
+    await respondList('Ignored', [item('m-ignored', { description: 'TAXA EXEMPLO' })]);
+    expect(row('m-ignored')?.textContent).toContain('TAXA EXEMPLO');
+
+    button(row('m-ignored'), 'inbox.restore').click();
+    await settle();
+    http.expectOne('/api/inbox/m-ignored/restore').flush(null);
+    await respondList('Ignored', []);
+
+    expect(el().textContent).toContain('inbox.empty.Ignored');
+  });
+
+  it('undoes an automatic link from the linked tab', async () => {
+    await open();
+
+    tab('AutoLinked').click();
+    await respondList('AutoLinked', [
+      item('m-auto', {
+        linkedTransaction: {
+          id: 't-9',
+          occurredOn: '2026-12-08',
+          description: 'Ginásio',
+          amount: 42.4,
+        },
+      }),
+    ]);
+    expect(row('m-auto')?.textContent).toContain('Ginásio');
+
+    button(row('m-auto'), 'inbox.undoLink').click();
+    await settle();
+    http.expectOne('/api/inbox/m-auto/unlink').flush(null);
+    await respondList('AutoLinked', []);
+  });
+
+  it('shows the empty state when nothing waits', async () => {
+    await open([]);
+
+    expect(el().textContent).toContain('inbox.empty.New');
+    expect(() => button(null, 'inbox.confirmAll')).toThrow();
+  });
+
+  it('shows an error with a retry when the list fails to load', async () => {
+    fixture = TestBed.createComponent(InboxComponent);
+    await settle();
+    http.expectOne((r) => r.url === '/api/categories').flush(categories);
+    await settle();
+    http
+      .expectOne((r) => r.url === '/api/inbox')
+      .flush({ title: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    button(null, 'inbox.retry').click();
+    await respondList('New', waiting);
+    expect(row('m-rule')).not.toBeNull();
+  });
+});
+
+describe('inbox notification', () => {
+  const note = (over: Partial<NotificationItem>): NotificationItem => ({
+    id: 'inbox:abc',
+    kind: 'InboxItems',
+    severity: 'Info',
+    date: '2026-12-10',
+    link: '/inbox',
+    targetId: null,
+    args: { count: 3 },
+    actions: [],
+    ...over,
+  });
+
+  it('gives the menu badge the number of waiting movements', () => {
+    expect(inboxCount([note({})])).toBe(3);
+    expect(inboxCount([note({ kind: 'GoalReached', args: { name: 'x' } })])).toBe(0);
+    expect(inboxCount([])).toBe(0);
+  });
+
+  it('describes the waiting movements', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslateService()],
+    });
+    const [title, detail] = TestBed.inject(Notifications).describe(note({}), (key, params) =>
+      params ? `${key} ${JSON.stringify(params)}` : key,
+    );
+    expect(title).toBe('notifications.inboxItems {"count":3}');
+    expect(detail).toBe('notifications.inboxDetail');
+  });
+});

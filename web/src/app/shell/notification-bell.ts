@@ -46,6 +46,7 @@ const KIND_ICONS: Record<NotificationKind, string> = {
   SharedOwed: 'lucideUsers',
   SharedYouOwe: 'lucideUsers',
   BrokerMovement: 'lucideBanknote',
+  InboxItems: 'lucideInbox',
 };
 
 const ACTION_ICONS: Record<NotificationAction, string> = {
@@ -338,6 +339,9 @@ const MOBILE_QUERY = '(max-width: 639.98px)';
                             : 'notifications.brokerWithdrawalDetail'
                           ) | translate
                         }}
+                      }
+                      @case ('InboxItems') {
+                        {{ 'notifications.inboxDetail' | translate }}
                       }
                       @case ('SharedYouOwe') {
                         <span class="num">{{ $any(item.args['amount']) | money }}</span>

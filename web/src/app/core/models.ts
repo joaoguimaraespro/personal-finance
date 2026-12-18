@@ -1024,3 +1024,44 @@ export interface SentCoins {
   averageCost: number;
   lastSentOn: string;
 }
+
+/** Which list of the bank inbox: waiting for a decision, ignored, or linked automatically. */
+export type InboxList = 'New' | 'Ignored' | 'AutoLinked';
+export type MovementDirection = 'In' | 'Out';
+/** Where a suggestion came from: a rule learned from earlier confirmations, the AI, or nothing. */
+export type SuggestionSource = 'Rule' | 'Ai' | 'None';
+
+export interface InboxTransaction {
+  id: string;
+  occurredOn: string;
+  description: string | null;
+  amount: number;
+}
+
+/** A booked bank movement waiting in the inbox; it counts nowhere until confirmed or linked. */
+export interface InboxItem {
+  id: string;
+  accountId: string;
+  accountName: string;
+  bookedOn: string;
+  amount: number;
+  currency: string;
+  direction: MovementDirection;
+  description: string | null;
+  counterparty: string | null;
+  suggestedType: TransactionType;
+  suggestedCategoryId: string | null;
+  suggestedCounterAccountId: string | null;
+  suggestionSource: SuggestionSource;
+  isFlagged: boolean;
+  duplicateCandidates: InboxTransaction[];
+  linkedTransaction: InboxTransaction | null;
+}
+
+export interface InboxConfirmRequest {
+  type?: TransactionType;
+  categoryId?: string | null;
+  nature?: ExpenseNature | null;
+  counterAccountId?: string | null;
+  description?: string | null;
+}

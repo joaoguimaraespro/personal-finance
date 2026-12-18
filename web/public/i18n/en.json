@@ -25,7 +25,8 @@
   "main": "Main navigation",
   "general": "General",
   "loans": "Loans",
-  "sharing": "Sharing"
+  "sharing": "Sharing",
+  "inbox": "Inbox"
  },
  "common": {
   "save": "Save",
@@ -1264,7 +1265,9 @@
   "brokerDeposit": "Deposit to {{broker}}",
   "brokerWithdrawal": "Withdrawal from {{broker}}",
   "brokerDepositDetail": "Which account did the money come from?",
-  "brokerWithdrawalDetail": "Which account did the money go to?"
+  "brokerWithdrawalDetail": "Which account did the money go to?",
+  "inboxItems": "{{count}} bank movements to review",
+  "inboxDetail": "Confirm, link or ignore them in the inbox."
  },
  "split": {
   "action": "Split by category",
@@ -1498,5 +1501,57 @@
   "investHint": "Counts as invested in {{broker}}'s bucket right away. If the money is waiting at the broker, pick Transfer.",
   "transferInHint": "Stays as cash at {{broker}}: it counts as invested when synced buys spend it.",
   "transferOutHint": "Money that left {{broker}} for an account of yours (the bank, the card's account). What is invested does not change."
+ },
+ "inbox": {
+  "subtitle": "Movements read from your banks wait here. Nothing counts in reports, budgets or balances until you confirm it.",
+  "confirmAll": "Confirm all suggested",
+  "tabs": {
+   "New": "To review",
+   "Ignored": "Ignored",
+   "AutoLinked": "Linked automatically"
+  },
+  "loadError": "The inbox could not be loaded.",
+  "retry": "Try again",
+  "loading": "Loading the inbox…",
+  "empty": {
+   "New": "Nothing to review",
+   "Ignored": "No ignored movements",
+   "AutoLinked": "No automatic links"
+  },
+  "emptyHint": {
+   "New": "New movements from your linked banks appear here after each sync.",
+   "Ignored": "Movements you ignore stay here, out of your figures, until you restore them.",
+   "AutoLinked": "Movements that matched exactly one transaction you had already entered are linked here without entering the inbox."
+  },
+  "linkBank": "Link a bank",
+  "noDescription": "No description",
+  "direction": {
+   "In": "Money in",
+   "Out": "Money out"
+  },
+  "category": "Category",
+  "pickCategory": "Pick a category",
+  "source": {
+   "Rule": "Learned rule",
+   "Ai": "AI suggestion",
+   "None": "No suggestion"
+  },
+  "flagged": "Likely already registered",
+  "flaggedHint": "More than one transaction you entered could be this movement. Link it to the right one, or confirm it if it is new.",
+  "linkThis": "Link to this",
+  "ignore": "Ignore",
+  "confirm": "Confirm",
+  "restore": "Restore",
+  "linkedTo": "Linked to",
+  "undoLink": "Undo link",
+  "waiting": "{{count}} movements to review",
+  "done": {
+   "confirmAll": "{{confirmed}} confirmed, {{skipped}} left to review",
+   "confirmed": "Transaction created",
+   "linked": "Linked to the existing transaction",
+   "ignored": "Movement ignored",
+   "restored": "Movement back in the inbox",
+   "unlinked": "Link undone: the movement is back in the inbox"
+  }
  }
 }

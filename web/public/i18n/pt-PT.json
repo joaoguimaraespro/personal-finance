@@ -25,7 +25,8 @@
   "main": "Navegação principal",
   "general": "Geral",
   "loans": "Empréstimos",
-  "sharing": "Partilhas"
+  "sharing": "Partilhas",
+  "inbox": "Caixa de entrada"
  },
  "common": {
   "save": "Guardar",
@@ -1264,7 +1265,9 @@
   "brokerDeposit": "Depósito na {{broker}}",
   "brokerWithdrawal": "Levantamento da {{broker}}",
   "brokerDepositDetail": "De que conta saiu o dinheiro?",
-  "brokerWithdrawalDetail": "Para que conta foi o dinheiro?"
+  "brokerWithdrawalDetail": "Para que conta foi o dinheiro?",
+  "inboxItems": "{{count}} movimentos bancários por rever",
+  "inboxDetail": "Confirme, associe ou ignore-os na caixa de entrada."
  },
  "split": {
   "action": "Dividir por categorias",
@@ -1498,5 +1501,57 @@
   "investHint": "Conta já como investido no balde da {{broker}}. Se o dinheiro ficou à espera na corretora, escolhe Transferência.",
   "transferInHint": "Fica como dinheiro na {{broker}}: conta como investido quando as compras sincronizadas o gastarem.",
   "transferOutHint": "Dinheiro que saiu da {{broker}} para uma conta tua (o banco, a conta do cartão). Não mexe no que está investido."
+ },
+ "inbox": {
+  "subtitle": "Os movimentos lidos dos seus bancos esperam aqui. Nada conta nos relatórios, orçamentos ou saldos até os confirmar.",
+  "confirmAll": "Confirmar todos os sugeridos",
+  "tabs": {
+   "New": "Por rever",
+   "Ignored": "Ignorados",
+   "AutoLinked": "Associados automaticamente"
+  },
+  "loadError": "Não foi possível carregar a caixa de entrada.",
+  "retry": "Tentar novamente",
+  "loading": "A carregar a caixa de entrada…",
+  "empty": {
+   "New": "Nada para rever",
+   "Ignored": "Sem movimentos ignorados",
+   "AutoLinked": "Sem associações automáticas"
+  },
+  "emptyHint": {
+   "New": "Os novos movimentos dos bancos ligados aparecem aqui depois de cada sincronização.",
+   "Ignored": "Os movimentos que ignora ficam aqui, fora das suas contas, até os restaurar.",
+   "AutoLinked": "Os movimentos que correspondiam a exatamente um movimento já registado ficam associados aqui, sem passar pela caixa de entrada."
+  },
+  "linkBank": "Ligar um banco",
+  "noDescription": "Sem descrição",
+  "direction": {
+   "In": "Entrada",
+   "Out": "Saída"
+  },
+  "category": "Categoria",
+  "pickCategory": "Escolha uma categoria",
+  "source": {
+   "Rule": "Regra aprendida",
+   "Ai": "Sugestão da IA",
+   "None": "Sem sugestão"
+  },
+  "flagged": "Provavelmente já registado",
+  "flaggedHint": "Mais do que um movimento que registou pode ser este. Associe-o ao correto, ou confirme-o se for novo.",
+  "linkThis": "Associar a este",
+  "ignore": "Ignorar",
+  "confirm": "Confirmar",
+  "restore": "Restaurar",
+  "linkedTo": "Associado a",
+  "undoLink": "Desfazer associação",
+  "waiting": "{{count}} movimentos por rever",
+  "done": {
+   "confirmAll": "{{confirmed}} confirmados, {{skipped}} ficam por rever",
+   "confirmed": "Movimento criado",
+   "linked": "Associado ao movimento existente",
+   "ignored": "Movimento ignorado",
+   "restored": "Movimento de volta à caixa de entrada",
+   "unlinked": "Associação desfeita: o movimento voltou à caixa de entrada"
+  }
  }
 }

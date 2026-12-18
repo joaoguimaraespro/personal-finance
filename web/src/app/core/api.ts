@@ -41,6 +41,9 @@ import {
   Goal,
   ImportPreview,
   ImportSummary,
+  InboxConfirmRequest,
+  InboxItem,
+  InboxList,
   InstrumentProvider,
   InstrumentQuoteResult,
   InstrumentSearchResult,
@@ -190,6 +193,20 @@ export class Api {
     this.http.get<InstrumentQuoteResult>('/api/instruments/quote', {
       params: isin ? { provider, symbol, date, isin } : { provider, symbol, date },
     });
+
+  // Bank inbox: synced movements wait here until the owner confirms, links or ignores them
+  inbox = (state: InboxList = 'New') =>
+    this.http.get<InboxItem[]>('/api/inbox', { params: { state } });
+  confirmInboxItem = (id: string, body: InboxConfirmRequest = {}) =>
+    this.http.post<{ transactionId: string }>(`/api/inbox/${id}/confirm`, body);
+  /** Confirms every waiting item that has a suggestion and no duplicate flag. */
+  confirmAllInbox = () =>
+    this.http.post<{ confirmed: number; skipped: number }>('/api/inbox/confirm-all', {});
+  linkInboxItem = (id: string, transactionId: string) =>
+    this.http.post<void>(`/api/inbox/${id}/link`, { transactionId });
+  ignoreInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/ignore`, {});
+  restoreInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/restore`, {});
+  unlinkInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/unlink`, {});
 
   // Recurring
   recurring = () => this.http.get<Recurring[]>('/api/recurring');
