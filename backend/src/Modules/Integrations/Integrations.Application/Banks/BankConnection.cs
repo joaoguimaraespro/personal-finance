@@ -34,14 +34,17 @@ public sealed class BankConnection : Entity
     public string? LastError { get; private set; }
 
     public static BankConnection Create(BankProviderKind provider, string bankName, string bankCountry,
-        string displayName) => new()
+        string displayName)
     {
-        Provider = provider,
-        BankName = bankName.Trim(),
-        BankCountry = bankCountry.Trim().ToUpperInvariant(),
-        DisplayName = displayName.Trim(),
-        Status = BankConnectionStatus.Pending,
-    };
+        return new BankConnection
+        {
+            Provider = provider,
+            BankName = bankName.Trim(),
+            BankCountry = bankCountry.Trim().ToUpperInvariant(),
+            DisplayName = displayName.Trim(),
+            Status = BankConnectionStatus.Pending,
+        };
+    }
 
     public void Activate(ICredentialProtector protector, string sessionId, DateOnly consentExpiresOn)
     {
