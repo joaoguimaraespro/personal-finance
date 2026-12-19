@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon } from '@ng-icons/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -62,6 +69,27 @@ function categoryKind(type: TransactionType): 'Expense' | 'Income' | null {
         <ng-icon name="lucideChevronLeft" />{{ 'rules.back' | translate }}
       </a>
     </app-page-header>
+
+    <section class="card mb-4 flex items-start gap-3" data-testid="inbox-ai-settings">
+      <input
+        id="inbox-ai-suggestions"
+        type="checkbox"
+        role="switch"
+        class="mt-1"
+        aria-describedby="inbox-ai-privacy"
+        [checked]="aiEnabled()"
+        [disabled]="!settings.hasValue() || savingAi()"
+        (change)="setAi($event)"
+      />
+      <div class="min-w-0 flex-1">
+        <label for="inbox-ai-suggestions" class="flex items-center gap-1.5 font-medium">
+          <ng-icon name="lucideSparkles" aria-hidden="true" />{{ 'rules.ai.title' | translate }}
+        </label>
+        <p id="inbox-ai-privacy" class="text-muted-foreground mt-0.5 text-xs">
+          {{ 'rules.ai.privacy' | translate }}
+        </p>
+      </div>
+    </section>
 
     @if (rules.error()) {
       <section class="card flex flex-wrap items-center gap-3" role="alert">
@@ -177,6 +205,11 @@ export class RulesComponent {
     stream: () => this.api.inboxRules(),
   });
   private readonly categories = liveResource({ stream: () => this.api.categories() });
+  protected readonly settings = liveResource({ stream: () => this.api.inboxSettings() });
+  protected readonly aiEnabled = linkedSignal(
+    () => this.settings.value()?.aiSuggestionsEnabled ?? false,
+  );
+  protected readonly savingAi = signal(false);
   protected readonly list = computed(() => this.rules.value() ?? []);
   protected readonly draft = signal<Draft | null>(null);
   protected readonly busy = signal(false);
@@ -245,6 +278,25 @@ export class RulesComponent {
       { confirmLabel: this.i18n.instant('rules.delete'), destructive: true },
     );
     if (ok) await this.run(this.api.deleteInboxRule(r.id), 'rules.deleted');
+  }
+
+  protected async setAi(event: Event) {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const input = event.target;
+    const enabled = input.checked;
+    const previous = this.aiEnabled();
+    this.aiEnabled.set(enabled);
+    this.savingAi.set(true);
+    try {
+      await firstValueFrom(this.api.updateInboxSettings({ aiSuggestionsEnabled: enabled }));
+      this.toasts.show(this.i18n.instant(enabled ? 'rules.ai.on' : 'rules.ai.off'));
+    } catch (err) {
+      this.aiEnabled.set(previous);
+      input.checked = previous;
+      this.toasts.error(err);
+    } finally {
+      this.savingAi.set(false);
+    }
   }
 
   private async run(request: Observable<unknown>, done: string) {

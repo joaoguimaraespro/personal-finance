@@ -1085,6 +1085,11 @@ export interface CategoryRuleRequest {
   counterAccountId: string | null;
 }
 
+/** The owner's inbox preferences. AI category suggestions are off until the owner turns them on. */
+export interface InboxSettings {
+  aiSuggestionsEnabled: boolean;
+}
+
 /** Whether the owner's bank provider application is set up. The key itself is never returned. */
 export interface BankProvider {
   configured: boolean;

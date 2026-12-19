@@ -94,12 +94,18 @@ describe('RulesComponent', () => {
     await settle();
   };
 
-  async function open(list: CategoryRule[] = rules) {
+  const respondSettings = (aiSuggestionsEnabled = false) =>
+    http.expectOne('/api/inbox/settings').flush({ aiSuggestionsEnabled });
+
+  async function open(list: CategoryRule[] = rules, aiSuggestionsEnabled = false) {
     fixture = TestBed.createComponent(RulesComponent);
     await settle();
     http.expectOne((r) => r.url === '/api/categories').flush(categories);
+    respondSettings(aiSuggestionsEnabled);
     await respondRules(list);
   }
+
+  const aiToggle = () => el().querySelector<HTMLInputElement>('#inbox-ai-suggestions');
 
   const el = (): HTMLElement => fixture.nativeElement;
   const row = (id: string) => el().querySelector<HTMLElement>(`[data-rule="${id}"]`);
@@ -223,6 +229,7 @@ describe('RulesComponent', () => {
     fixture = TestBed.createComponent(RulesComponent);
     await settle();
     http.expectOne((r) => r.url === '/api/categories').flush(categories);
+    respondSettings();
     await settle();
     http.expectOne('/api/inbox/rules').flush(null, { status: 500, statusText: 'Server Error' });
     await settle();
@@ -230,5 +237,58 @@ describe('RulesComponent', () => {
     button(null, 'inbox.retry').click();
     await respondRules(rules);
     expect(row('r-1')).not.toBeNull();
+  });
+
+  it('shows AI suggestions off by default with the privacy note', async () => {
+    await open();
+
+    expect(aiToggle()?.checked).toBe(false);
+    expect(aiToggle()?.getAttribute('role')).toBe('switch');
+    expect(el().textContent).toContain('rules.ai.title');
+    expect(el().textContent).toContain('rules.ai.privacy');
+  });
+
+  it('shows AI suggestions on when the setting is on', async () => {
+    await open(rules, true);
+
+    expect(aiToggle()?.checked).toBe(true);
+  });
+
+  it('turning AI suggestions on writes the setting', async () => {
+    await open();
+
+    aiToggle()?.click();
+    await settle();
+
+    const req = http.expectOne('/api/inbox/settings');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ aiSuggestionsEnabled: true });
+    req.flush({ aiSuggestionsEnabled: true });
+    await settle();
+    expect(aiToggle()?.checked).toBe(true);
+  });
+
+  it('turning AI suggestions off writes the setting', async () => {
+    await open(rules, true);
+
+    aiToggle()?.click();
+    await settle();
+
+    const req = http.expectOne('/api/inbox/settings');
+    expect(req.request.body).toEqual({ aiSuggestionsEnabled: false });
+    req.flush({ aiSuggestionsEnabled: false });
+    await settle();
+    expect(aiToggle()?.checked).toBe(false);
+  });
+
+  it('puts the toggle back when saving the setting fails', async () => {
+    await open();
+
+    aiToggle()?.click();
+    await settle();
+    http.expectOne('/api/inbox/settings').flush(null, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(aiToggle()?.checked).toBe(false);
   });
 });

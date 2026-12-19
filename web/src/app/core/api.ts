@@ -49,6 +49,7 @@ import {
   InboxConfirmRequest,
   InboxItem,
   InboxList,
+  InboxSettings,
   MapBankAccountRequest,
   InstrumentProvider,
   InstrumentQuoteResult,
@@ -217,6 +218,8 @@ export class Api {
   updateInboxRule = (id: string, body: CategoryRuleRequest) =>
     this.http.put<void>(`/api/inbox/rules/${id}`, body);
   deleteInboxRule = (id: string) => this.http.delete<void>(`/api/inbox/rules/${id}`);
+  inboxSettings = () => this.http.get<InboxSettings>('/api/inbox/settings');
+  updateInboxSettings = (body: InboxSettings) => this.http.put<void>('/api/inbox/settings', body);
 
   // Recurring
   recurring = () => this.http.get<Recurring[]>('/api/recurring');

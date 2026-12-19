@@ -1578,7 +1578,13 @@
   "delete": "Apagar regra",
   "deleteConfirm": "Apagar a regra de “{{merchant}}”? Os próximos movimentos chegam sem sugestão.",
   "saved": "Regra guardada",
-  "deleted": "Regra apagada"
+  "deleted": "Regra apagada",
+  "ai": {
+   "title": "Sugestões da IA para movimentos sem regra",
+   "privacy": "Desligado por omissão. Quando ligado, os movimentos que nenhuma regra cobre são enviados ao modelo de IA do assistente para escolher uma das suas categorias. Recebe apenas a descrição de cada movimento, se o dinheiro saiu ou entrou e os nomes das suas categorias: nunca contas, IBAN, montantes ou datas. Deixa de funcionar quando o assistente é desligado em Acesso de IA.",
+   "on": "Sugestões da IA ligadas",
+   "off": "Sugestões da IA desligadas"
+  }
  },
  "banks": {
   "title": "Bancos",

@@ -1578,7 +1578,13 @@
   "delete": "Delete rule",
   "deleteConfirm": "Delete the rule for “{{merchant}}”? Its next movements arrive without a suggestion.",
   "saved": "Rule saved",
-  "deleted": "Rule deleted"
+  "deleted": "Rule deleted",
+  "ai": {
+   "title": "AI suggestions for movements without a rule",
+   "privacy": "Off by default. When on, movements no rule covers are sent to the assistant's AI model to pick one of your own categories. It receives only each movement's description, whether money went out or came in, and your category names: never accounts, IBANs, amounts or dates. It stops when the assistant is turned off in AI access.",
+   "on": "AI suggestions turned on",
+   "off": "AI suggestions turned off"
+  }
  },
  "banks": {
   "title": "Banks",
