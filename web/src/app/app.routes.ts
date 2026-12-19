@@ -76,6 +76,11 @@ export const routes: Routes = [
           import('./features/connections/connections').then((m) => m.ConnectionsComponent),
       },
       {
+        path: 'connections/bank-callback',
+        loadComponent: () =>
+          import('./features/connections/bank-callback').then((m) => m.BankCallbackComponent),
+      },
+      {
         path: 'sharing',
         loadComponent: () => import('./features/sharing/sharing').then((m) => m.SharingComponent),
       },

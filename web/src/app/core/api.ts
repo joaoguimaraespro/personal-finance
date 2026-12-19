@@ -41,11 +41,15 @@ import {
   Goal,
   ImportPreview,
   ImportSummary,
+  BankConnection,
+  BankInstitution,
+  BankProvider,
   CategoryRule,
   CategoryRuleRequest,
   InboxConfirmRequest,
   InboxItem,
   InboxList,
+  MapBankAccountRequest,
   InstrumentProvider,
   InstrumentQuoteResult,
   InstrumentSearchResult,
@@ -384,6 +388,27 @@ export class Api {
     form.append('file', file);
     return this.http.post<SyncJob>(`/api/integrations/connections/${id}/csv`, form);
   }
+
+  // Banks: read-only consent through the provider; movements go to the inbox, never straight to the ledger
+  bankProvider = () => this.http.get<BankProvider>('/api/banks/provider');
+  saveBankProvider = (body: { applicationId: string; privateKeyPem: string }) =>
+    this.http.put<void>('/api/banks/provider', body);
+  bankInstitutions = (country = 'PT') =>
+    this.http.get<BankInstitution[]>('/api/banks/institutions', { params: { country } });
+  startBankConnection = (body: { bank: string; country: string; displayName: string }) =>
+    this.http.post<{ id: string; redirectUrl: string }>('/api/banks/connections', body);
+  completeBankConsent = (body: { code: string; state: string }) =>
+    this.http.post<{ id: string }>('/api/banks/callback', body);
+  bankConnections = () => this.http.get<BankConnection[]>('/api/banks/connections');
+  mapBankAccount = (id: string, body: MapBankAccountRequest) =>
+    this.http.put<void>(`/api/banks/accounts/${id}`, body);
+  syncBankConnection = (id: string) =>
+    this.http.post<void>(`/api/banks/connections/${id}/sync`, {});
+  renewBankConnection = (id: string) =>
+    this.http.post<{ redirectUrl: string }>(`/api/banks/connections/${id}/renew`, {});
+  updateBankConnection = (id: string, body: { displayName?: string; paused?: boolean }) =>
+    this.http.patch<void>(`/api/banks/connections/${id}`, body);
+  deleteBankConnection = (id: string) => this.http.delete<void>(`/api/banks/connections/${id}`);
 }
 
 export interface PortfolioScope {

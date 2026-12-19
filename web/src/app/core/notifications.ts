@@ -23,7 +23,8 @@ export type NotificationKind =
   | 'SharedOwed'
   | 'SharedYouOwe'
   | 'BrokerMovement'
-  | 'InboxItems';
+  | 'InboxItems'
+  | 'BankAttention';
 
 export type NotificationSeverity = 'Info' | 'Warning' | 'Error';
 
@@ -407,6 +408,11 @@ export class Notifications {
         return [
           format('notifications.inboxItems', { count: a['count'] }),
           format('notifications.inboxDetail'),
+        ];
+      case 'BankAttention':
+        return [
+          format(`notifications.bank.${a['reason']}`, { name: a['name'] }),
+          format('notifications.bankDetail'),
         ];
       case 'BrokerMovement':
         return [

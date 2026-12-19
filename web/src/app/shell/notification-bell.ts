@@ -47,6 +47,7 @@ const KIND_ICONS: Record<NotificationKind, string> = {
   SharedYouOwe: 'lucideUsers',
   BrokerMovement: 'lucideBanknote',
   InboxItems: 'lucideInbox',
+  BankAttention: 'lucideLandmark',
 };
 
 const ACTION_ICONS: Record<NotificationAction, string> = {
@@ -342,6 +343,20 @@ const MOBILE_QUERY = '(max-width: 639.98px)';
                       }
                       @case ('InboxItems') {
                         {{ 'notifications.inboxDetail' | translate }}
+                      }
+                      @case ('BankAttention') {
+                        @if (
+                          item.args['reason'] === 'expired' || item.args['reason'] === 'expiring'
+                        ) {
+                          {{
+                            'notifications.bankExpires'
+                              | translate: { date: ($any(item.args['expiresOn']) | day) }
+                          }}
+                        } @else if (item.args['error']) {
+                          {{ item.args['error'] }}
+                        } @else {
+                          {{ 'notifications.bankDetail' | translate }}
+                        }
                       }
                       @case ('SharedYouOwe') {
                         <span class="num">{{ $any(item.args['amount']) | money }}</span>

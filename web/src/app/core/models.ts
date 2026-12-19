@@ -1084,3 +1084,48 @@ export interface CategoryRuleRequest {
   nature: ExpenseNature | null;
   counterAccountId: string | null;
 }
+
+/** Whether the owner's bank provider application is set up. The key itself is never returned. */
+export interface BankProvider {
+  configured: boolean;
+  applicationId: string | null;
+}
+
+export interface BankInstitution {
+  name: string;
+  country: string;
+  logo: string | null;
+  maxConsentDays: number;
+}
+
+export type BankConnectionStatus = 'Pending' | 'Active' | 'NeedsAttention' | 'Paused';
+
+/** A shared bank account: only the last four characters of its IBAN. */
+export interface BankAccount {
+  id: string;
+  name: string | null;
+  maskedIban: string | null;
+  currency: string;
+  appAccountId: string | null;
+  syncFrom: string;
+  lastBookedOn: string | null;
+}
+
+/** One consent at one bank. Never carries the provider session or keys. */
+export interface BankConnection {
+  id: string;
+  displayName: string;
+  bank: string;
+  country: string;
+  provider: 'Demo' | 'EnableBanking';
+  status: BankConnectionStatus;
+  consentExpiresOn: string | null;
+  lastSync: string | null;
+  lastError: string | null;
+  accounts: BankAccount[];
+}
+
+/** Maps a bank account to an existing app account, or to a new one created from it. */
+export type MapBankAccountRequest = { syncFrom: string | null } & (
+  { appAccountId: string } | { createAccount: { name: string; type: AccountKind } }
+);
