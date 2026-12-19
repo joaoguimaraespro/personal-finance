@@ -32,7 +32,7 @@ provider keys, session ids or full IBANs.
 | GET/PUT | `/api/banks/provider` | PUT `{ applicationId, privateKeyPem }` | GET returns `{ configured, applicationId }` only |
 | GET | `/api/banks/institutions` | `?country=PT` | name, country, logo, maxConsentDays |
 | POST | `/api/banks/connections` | `{ bank, country, displayName }` | `{ id, redirectUrl }` (consent page) |
-| GET | `/api/banks/callback` | `?code&state` (from the bank) | redirect to `/connections?bank={id}` |
+| POST | `/api/banks/callback` | `{ code, state }`, sent by the SPA page `/connections/bank-callback` | `{ id }`; 400 on a wrong, reused or expired `state` |
 | GET | `/api/banks/connections` | | id, displayName, bank, status, consentExpiresOn, lastSync, lastError, accounts[] |
 | PUT | `/api/banks/accounts/{id}` | `{ appAccountId }` or `{ createAccount: { name, type } }`, plus `syncFrom` | 204; queues the first sync |
 | POST | `/api/banks/connections/{id}/sync` | | 202 |
@@ -42,7 +42,11 @@ provider keys, session ids or full IBANs.
 | POST | `/api/banks/statements/preview` | multipart file + `appAccountId` | bank detected, rows, new, alreadyKnown |
 | POST | `/api/banks/statements/import` | same | `{ added, skipped }` |
 
-`state` on the callback is a single-use, expiring value bound to the pending connection (CSRF for the redirect).
+The provider's `redirect_url` is the SPA route `/connections/bank-callback?code&state`, not an API route: the
+session cookie is `SameSite=Strict`, so a cross-site redirect from the bank carries no cookie. The page loads without
+it, then posts `code` and `state` to `POST /api/banks/callback`, a same-site request where the session, MFA and
+anti-forgery checks all apply (João, 2026-12-19: option B). `state` is 32 random bytes, stored only as a SHA-256 hash,
+single-use, expiring after 15 minutes and bound to the pending connection.
 
 ## Provider allow-list (Enable Banking, outbound)
 
