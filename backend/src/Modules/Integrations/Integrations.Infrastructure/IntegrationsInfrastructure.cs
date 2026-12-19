@@ -5,6 +5,7 @@ using Integrations.Application.Instruments;
 using Integrations.Application.Sync;
 using Integrations.Infrastructure.Binance;
 using Integrations.Infrastructure.Demo;
+using Integrations.Infrastructure.EnableBanking;
 using Integrations.Infrastructure.Ibkr;
 using Integrations.Infrastructure.Persistence;
 using Integrations.Infrastructure.Trading212;
@@ -100,6 +101,14 @@ public static class IntegrationsInfrastructure
                 c.DefaultRequestHeaders.UserAgent.ParseAdd("personal-finance/1.0");
             })
             .AddHttpMessageHandler(() => new AllowListHttpHandler(BinanceClient.AllowList()));
+
+        // Bank account information: consent and read requests only, never a payment path.
+        services.AddHttpClient<EnableBankingClient>(c =>
+            {
+                c.Timeout = TimeSpan.FromSeconds(60);
+                c.DefaultRequestHeaders.UserAgent.ParseAdd("personal-finance/1.0");
+            })
+            .AddHttpMessageHandler(() => new AllowListHttpHandler(EnableBankingClient.AllowList()));
         return services;
     }
 }
