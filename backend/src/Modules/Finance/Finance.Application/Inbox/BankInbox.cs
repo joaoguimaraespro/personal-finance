@@ -5,7 +5,7 @@ using SharedKernel;
 
 namespace Finance.Application.Inbox;
 
-public sealed class BankInbox(IFinanceDb db, TimeProvider clock) : IBankInbox
+public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySuggester suggester) : IBankInbox
 {
     public sealed record Admission(IReadOnlyList<BankMovement> Movements, InboxAddResult Result);
 
@@ -30,6 +30,7 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock) : IBankInbox
         await SuggestAsync(admission.Movements, batch, ct);
         var linked = DuplicateFinder.Resolve(admission.Movements,
             await LedgerCandidatesAsync(batch.AccountId, currency, admission.Movements, ct), clock.GetUtcNow());
+        await SuggestWithAiAsync(admission.Movements, ct);
         db.BankMovements.AddRange(admission.Movements);
         await db.SaveChangesAsync(ct);
         return admission.Result with { Added = admission.Result.Added - linked, Linked = linked };
@@ -86,6 +87,21 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock) : IBankInbox
             movement.Suggest(Suggestions.For(movement, suffixes.GetValueOrDefault(movement.Identity), rules, active,
                 batch.OwnAccountsBySuffix));
         }
+    }
+
+    private async Task SuggestWithAiAsync(IReadOnlyList<BankMovement> movements, CancellationToken ct)
+    {
+        if (movements.Count == 0 ||
+            !await db.InboxSettings.AsNoTracking().Select(s => s.AiSuggestionsEnabled).FirstOrDefaultAsync(ct))
+        {
+            return;
+        }
+
+        var categories = await db.Categories.AsNoTracking().Where(c => c.ArchivedAtUtc == null)
+            .OrderBy(c => c.SortOrder)
+            .Select(c => new ActiveCategory(c.Id, c.Key, c.Name, c.Type))
+            .ToListAsync(ct);
+        await Suggestions.AddAiSuggestionsAsync(movements, enabled: true, suggester, categories, ct);
     }
 
     /// <summary>

@@ -1,9 +1,13 @@
 extern alias mcp;
 
 using System.Reflection;
+using System.Text.Json;
 using Ai.Application.Gateway;
+using Ai.Application.Suggestions;
 using Ai.Application.Tools;
 using Ai.Contracts;
+using Finance.Application.Abstractions;
+using Finance.Domain.Inbox;
 using ModelContextProtocol.Server;
 using NetArchTest.Rules;
 using FinanceMcpTools = mcp::Host.Mcp.FinanceMcpTools;
@@ -204,6 +208,75 @@ public sealed class AiBoundaryTests
             "set_recurring_shares -> sharing.write",
             "create_settlement -> sharing.write",
         ], ignoreOrder: true);
+    }
+
+    /// <summary>
+    /// Category suggestions send the AI only what it needs to pick a category: each movement's description and sign,
+    /// and the owner's category names. No account, IBAN, amount, date or id can be part of the payload.
+    /// </summary>
+    [Fact]
+    public void Category_suggestion_payload_types_carry_no_account_iban_or_amount()
+    {
+        typeof(CategorySuggestionItem).GetProperties().Select(p => p.Name)
+            .ShouldBe(["Key", "Description", "Direction"], ignoreOrder: true);
+        typeof(CategoryChoice).GetProperties().Select(p => p.Name)
+            .ShouldBe(["Key", "Name", "Direction"], ignoreOrder: true);
+        typeof(CategorySuggestionItem).GetProperties().Concat(typeof(CategoryChoice).GetProperties())
+            .Select(p => p.PropertyType)
+            .ShouldAllBe(t => t == typeof(string) || t == typeof(MovementDirection));
+    }
+
+    [Fact]
+    public void Category_suggester_has_no_path_to_ledger_accounts_or_bank_data()
+    {
+        var result = Types.InAssembly(AiApplication).That().HaveName(nameof(AiCategorySuggester)).ShouldNot()
+            .HaveDependencyOnAny("Finance.Application.Abstractions.IFinanceDb", "Finance.Domain.Accounts",
+                "Finance.Domain.Transactions", "Finance.Domain.Inbox.BankMovement", "Integrations",
+                typeof(WriteTools).FullName, typeof(FinanceTools).FullName)
+            .GetResult();
+
+        (result.FailingTypeNames ?? []).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Category_suggestion_prompt_holds_only_descriptions_signs_and_category_names()
+    {
+        var payload = AiCategorySuggester.Payload(
+            [new CategorySuggestionItem("0", "COMPRA LOJA EXEMPLO PT50000000000000000001234 40,00", MovementDirection.Out)],
+            [new CategoryChoice("groceries", "Groceries", MovementDirection.Out)]);
+
+        using var doc = JsonDocument.Parse(payload);
+        doc.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(["categories", "movements"], ignoreOrder: true);
+        var movement = doc.RootElement.GetProperty("movements").EnumerateArray().ShouldHaveSingleItem();
+        movement.EnumerateObject().Select(p => p.Name).ShouldBe(["id", "sign", "description"], ignoreOrder: true);
+        movement.GetProperty("sign").GetString().ShouldBe("-");
+        movement.GetProperty("description").GetProperty("untrusted_text").GetString().ShouldNotBeNull();
+        var category = doc.RootElement.GetProperty("categories").EnumerateArray().ShouldHaveSingleItem();
+        category.EnumerateObject().Select(p => p.Name).ShouldBe(["key", "name", "sign"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Category_suggestion_answers_keep_only_known_items_and_categories_of_the_right_sign()
+    {
+        CategorySuggestionItem[] items =
+        [
+            new("0", "LOJA EXEMPLO", MovementDirection.Out),
+            new("1", "EMPRESA EXEMPLO", MovementDirection.In),
+            new("2", "OUTRA LOJA", MovementDirection.Out),
+        ];
+        CategoryChoice[] categories =
+        [
+            new("groceries", "Groceries", MovementDirection.Out),
+            new("salary", "Salary", MovementDirection.In),
+        ];
+
+        var answer = AiCategorySuggester.Parse(
+            """{"0":"groceries","1":"groceries","2":"made-up","7":"groceries","x":null}""", items, categories);
+
+        answer.ShouldBe(new Dictionary<string, string> { ["0"] = "groceries" });
+        AiCategorySuggester.Parse("not json", items, categories).ShouldBeEmpty();
+        AiCategorySuggester.Parse("```json\n{\"1\":\"salary\"}\n```", items, categories)
+            .ShouldBe(new Dictionary<string, string> { ["1"] = "salary" });
     }
 
     private static Type TopLevel(Type t)
