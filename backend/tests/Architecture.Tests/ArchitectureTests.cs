@@ -100,6 +100,7 @@ public sealed class ArchitectureTests
             "Reporting.Application:BudgetNotificationSource",
             "Reporting.Application:AllocationNotificationSource",
             "Integrations.Application:ConnectionNotificationSource",
+            "Integrations.Application:BankConnectionNotificationSource",
             "Ai.Application:AiNotificationSource",
         ], ignoreOrder: true);
 

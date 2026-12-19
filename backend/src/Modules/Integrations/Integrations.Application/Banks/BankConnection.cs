@@ -20,6 +20,7 @@ public sealed class BankConnection : Entity
 {
     public const int MaxErrorLength = 500;
     private const string SessionKey = "session";
+    private const string ExpiredMessage = "The bank consent has expired. Renew it to keep syncing.";
 
     private BankConnection() { }
 
@@ -121,6 +122,18 @@ public sealed class BankConnection : Entity
     }
 
     public void TemporaryFailure(string reason) => LastError = Capped(reason);
+
+    /// <summary>An active connection whose consent ended before <paramref name="today"/> needs to be renewed.</summary>
+    public bool ExpireIfLapsed(DateOnly today)
+    {
+        if (Status != BankConnectionStatus.Active || !BankSyncSchedule.HasExpired(ConsentExpiresOn, today))
+        {
+            return false;
+        }
+
+        NeedsAttention(ExpiredMessage);
+        return true;
+    }
 
     private static string Capped(string reason) => reason.Length > MaxErrorLength ? reason[..MaxErrorLength] : reason;
 }
