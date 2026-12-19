@@ -25,6 +25,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Replaces the public price provider: no test ever calls Yahoo.</summary>
     public FakePriceHistory Prices { get; } = new();
 
+    /// <summary>Every log line the API wrote during the run.</summary>
+    public LogCapture Logs { get; } = new();
+
     public async ValueTask InitializeAsync() => await _db.StartAsync();
 
     public override async ValueTask DisposeAsync()
@@ -46,6 +49,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.AddSingleton<Ai.Application.Assistant.IAssistantModel>(Assistant);
             services.AddSingleton<Investments.Application.Abstractions.IPriceHistorySource>(Prices);
+            services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Logs);
+            services.AddHttpClient<Integrations.Infrastructure.EnableBanking.EnableBankingClient>()
+                .ConfigurePrimaryHttpMessageHandler(() => new FakeEnableBanking());
         });
     }
 

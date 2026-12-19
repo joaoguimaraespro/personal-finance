@@ -14,6 +14,7 @@ public static class IntegrationsModule
         services.AddScoped<SyncPipeline>();
         services.AddScoped<Banks.BankAccountSync>();
         services.AddScoped<Banks.BankSyncPipeline>();
+        services.AddSingleton<Banks.BankSyncQueue>();
         services.AddScoped<PortfolioInstrumentSource>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, Connections.ConnectionNotificationSource>();
         return services;

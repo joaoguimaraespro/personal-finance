@@ -189,6 +189,7 @@ builder.Services.AddHostedService<DailySnapshotJob>();
 builder.Services.AddHostedService<IntradayPriceJob>();
 builder.Services.AddHostedService<HistoryRebuildJob>();
 builder.Services.AddHostedService<BrokerSyncService>();
+builder.Services.AddHostedService<BankSyncService>();
 builder.Services.AddHostedService<AiRecycleBinPurgeJob>();
 builder.Services.Configure<HostOptions>(o =>
     o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);

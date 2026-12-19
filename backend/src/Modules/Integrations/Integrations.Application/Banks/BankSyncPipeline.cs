@@ -15,7 +15,11 @@ public sealed record BankSyncFailure(string Message, bool NeedsAttention, bool I
 /// <summary>Resolves the provider a connection reads through.</summary>
 public interface IBankProviderFactory
 {
-    IBankProvider Create(BankProviderKind kind);
+    /// <summary>
+    /// The provider of <paramref name="kind"/>, configured with the owner's keys. Throws
+    /// <see cref="Contracts.ProviderConfigurationException"/> when it is not enabled or not configured.
+    /// </summary>
+    Task<IBankProvider> CreateAsync(BankProviderKind kind, CancellationToken ct);
 }
 
 /// <summary>
@@ -48,7 +52,7 @@ public sealed class BankSyncPipeline(
         var succeeded = false;
         try
         {
-            var provider = providers.Create(connection.Provider);
+            var provider = await providers.CreateAsync(connection.Provider, ct);
             var sessionId = connection.SessionId(credentials);
             var own = OwnAccounts(links);
             foreach (var link in ToSync(links))

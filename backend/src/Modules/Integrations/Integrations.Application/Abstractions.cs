@@ -12,6 +12,7 @@ public interface IIntegrationsDb
     DbSet<BankConnection> BankConnections { get; }
     DbSet<BankAccountLink> BankAccounts { get; }
     DbSet<BankSyncJob> BankSyncJobs { get; }
+    DbSet<BankProviderSettings> BankProviderSettings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

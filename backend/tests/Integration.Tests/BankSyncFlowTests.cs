@@ -20,7 +20,7 @@ public sealed class BankSyncFlowTests(ApiFactory factory)
 
     private sealed class FailingProviders(Exception error) : IBankProviderFactory
     {
-        public IBankProvider Create(BankProviderKind kind) => throw error;
+        public Task<IBankProvider> CreateAsync(BankProviderKind kind, CancellationToken ct) => throw error;
     }
 
     private static async Task<(BankConnection Connection, Guid AppAccount)> LinkDemoBankAsync(IServiceProvider services,

@@ -32,6 +32,14 @@ public sealed class BankConnection : Entity
     public DateOnly? ConsentExpiresOn { get; private set; }
     public DateTimeOffset? LastSuccessfulSyncUtc { get; private set; }
     public string? LastError { get; private set; }
+    public string? ConsentStateHash { get; private set; }
+    public DateTimeOffset? ConsentStateExpiresAtUtc { get; private set; }
+
+    public static readonly Error InvalidState = Error.Validation("BankConsent.State",
+        "This bank sign-in link is wrong, was already used or has expired. Start linking the bank again.");
+
+    public static readonly Error NotActive = Error.Conflict("BankConnection.Status",
+        "Only an active connection can be paused, and only a paused one resumed.");
 
     public static BankConnection Create(BankProviderKind provider, string bankName, string bankCountry,
         string displayName)
@@ -60,6 +68,44 @@ public sealed class BankConnection : Entity
             : throw new ProviderConfigurationException("The bank has not granted access yet.");
 
     public void Rename(string name) => DisplayName = name.Trim();
+
+    /// <summary>Waits for the owner to come back from the bank with the state whose hash is given.</summary>
+    public void AwaitConsent(string stateHash, DateTimeOffset now)
+    {
+        ConsentStateHash = stateHash;
+        ConsentStateExpiresAtUtc = now.Add(ConsentState.Lifetime);
+    }
+
+    /// <summary>Spends the pending state: it works once, and only before it expires.</summary>
+    public Result UseConsentState(DateTimeOffset now)
+    {
+        var valid = ConsentStateHash is not null && ConsentStateExpiresAtUtc is { } expires && now <= expires;
+        ConsentStateHash = null;
+        ConsentStateExpiresAtUtc = null;
+        return valid ? Result.Success() : Result.Failure(InvalidState);
+    }
+
+    public Result Pause()
+    {
+        if (Status != BankConnectionStatus.Active)
+        {
+            return Result.Failure(NotActive);
+        }
+
+        Status = BankConnectionStatus.Paused;
+        return Result.Success();
+    }
+
+    public Result Resume()
+    {
+        if (Status != BankConnectionStatus.Paused)
+        {
+            return Result.Failure(NotActive);
+        }
+
+        Status = BankConnectionStatus.Active;
+        return Result.Success();
+    }
 
     public void Succeeded(DateTimeOffset at)
     {

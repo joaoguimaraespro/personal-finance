@@ -14,6 +14,7 @@ public sealed class IntegrationsDbContext(DbContextOptions<IntegrationsDbContext
     public DbSet<BankConnection> BankConnections => Set<BankConnection>();
     public DbSet<BankAccountLink> BankAccounts => Set<BankAccountLink>();
     public DbSet<BankSyncJob> BankSyncJobs => Set<BankSyncJob>();
+    public DbSet<BankProviderSettings> BankProviderSettings => Set<BankProviderSettings>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -49,6 +50,15 @@ public sealed class IntegrationsDbContext(DbContextOptions<IntegrationsDbContext
             e.ToTable("bank_connections");
             e.Property(x => x.ProtectedSession).HasMaxLength(4000);
             e.Property(x => x.LastError).HasMaxLength(BankConnection.MaxErrorLength);
+            e.Property(x => x.ConsentStateHash).HasMaxLength(64);
+            e.HasIndex(x => x.ConsentStateHash).IsUnique();
+        });
+        modelBuilder.Entity<BankProviderSettings>(e =>
+        {
+            e.ToTable("bank_provider_settings");
+            e.Property(x => x.ApplicationId).HasMaxLength(Application.Banks.BankProviderSettings.MaxApplicationIdLength);
+            e.Property(x => x.ProtectedPrivateKey).HasMaxLength(20_000);
+            e.HasIndex(x => x.Provider).IsUnique();
         });
         modelBuilder.Entity<BankAccountLink>(e =>
         {

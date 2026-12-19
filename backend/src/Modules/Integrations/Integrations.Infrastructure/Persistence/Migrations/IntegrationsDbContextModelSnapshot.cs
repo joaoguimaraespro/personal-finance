@@ -101,6 +101,15 @@ namespace Integrations.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("consent_expires_on");
 
+                    b.Property<DateTimeOffset?>("ConsentStateExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consent_state_expires_at_utc");
+
+                    b.Property<string>("ConsentStateHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("consent_state_hash");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -136,7 +145,46 @@ namespace Integrations.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_bank_connections");
 
+                    b.HasIndex("ConsentStateHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_connections_consent_state_hash");
+
                     b.ToTable("bank_connections", "integrations");
+                });
+
+            modelBuilder.Entity("Integrations.Application.Banks.BankProviderSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApplicationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("application_id");
+
+                    b.Property<string>("ProtectedPrivateKey")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("protected_private_key");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_provider_settings");
+
+                    b.HasIndex("Provider")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_provider_settings_provider");
+
+                    b.ToTable("bank_provider_settings", "integrations");
                 });
 
             modelBuilder.Entity("Integrations.Application.Banks.BankSyncJob", b =>
