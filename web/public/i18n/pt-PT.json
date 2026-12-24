@@ -1546,6 +1546,7 @@
    "Ai": "Sugestão da IA",
    "None": "Sem sugestão"
   },
+  "learned": "Arquivou este comerciante como {{category}}",
   "flagged": "Provavelmente já registado",
   "flaggedHint": "Mais do que um movimento que registou pode ser este. Associe-o ao correto, ou confirme-o se for novo.",
   "linkThis": "Associar a este",

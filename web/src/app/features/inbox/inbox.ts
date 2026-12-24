@@ -215,6 +215,11 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                     [icon]="sourceBadges[m.suggestionSource].icon"
                     >{{ 'inbox.source.' + m.suggestionSource | translate }}</app-status-badge
                   >
+                  @if (learnedCategories()[m.id]; as category) {
+                    <span class="text-muted-foreground min-w-0 text-xs break-words">{{
+                      'inbox.learned' | translate: { category }
+                    }}</span>
+                  }
                   <div class="ml-auto flex gap-2">
                     <button
                       hlmBtn
@@ -317,6 +322,21 @@ export class InboxComponent {
         .filter((c) => c.type === type)
         .map((c) => ({ value: c.id, label: categoryLabel(this.i18n, c) }));
     return { In: options('Income'), Out: options('Expense') };
+  });
+
+  /** The category name each learned suggestion came with, by item id. */
+  protected readonly learnedCategories = computed<Record<string, string>>(() => {
+    this.prefs.translations();
+    const byId = new Map((this.categories.value() ?? []).map((c) => [c.id, c]));
+    return Object.fromEntries(
+      this.items().flatMap((m) => {
+        const category =
+          m.suggestionSource === 'Rule' && m.suggestedCategoryId
+            ? byId.get(m.suggestedCategoryId)
+            : undefined;
+        return category ? [[m.id, categoryLabel(this.i18n, category)]] : [];
+      }),
+    );
   });
 
   protected needsCategory(m: InboxItem): boolean {

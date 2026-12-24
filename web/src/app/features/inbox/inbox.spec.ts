@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideTranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Category, InboxItem, InboxList } from '../../core/models';
 import { NotificationItem, Notifications, inboxCount } from '../../core/notifications';
@@ -136,6 +136,50 @@ describe('InboxComponent', () => {
     expect(row('m-rule')?.textContent).toContain('inbox.source.Rule');
     expect(row('m-none')?.textContent).toContain('inbox.source.None');
     expect(row('m-rule')?.textContent).toContain('Conta Exemplo');
+  });
+
+  describe('reason for a learned suggestion', () => {
+    beforeEach(() => {
+      const i18n = TestBed.inject(TranslateService);
+      i18n.setTranslation('en', {
+        inbox: { learned: 'You filed this merchant as {{category}}' },
+      });
+      i18n.use('en');
+    });
+
+    it('names the category the owner filed the merchant under', async () => {
+      await open();
+
+      expect(row('m-rule')?.textContent).toContain('You filed this merchant as Supermercado');
+      expect(row('m-dup')?.textContent).toContain('You filed this merchant as Restaurantes');
+    });
+
+    it('keeps naming the learned category after another one is picked', async () => {
+      await open();
+
+      el().querySelector<HTMLButtonElement>('#inbox-category-m-rule')?.click();
+      await settle();
+      [...document.querySelectorAll<HTMLElement>('[role=option]')]
+        .find((o) => o.textContent?.trim() === 'Restaurantes')
+        ?.click();
+      await settle();
+
+      expect(row('m-rule')?.querySelector('#inbox-category-m-rule')?.textContent).toContain(
+        'Restaurantes',
+      );
+      expect(row('m-rule')?.textContent).toContain('You filed this merchant as Supermercado');
+    });
+
+    it('is absent when the suggestion came from the AI, from nowhere, or has no category', async () => {
+      await open([
+        item('m-ai', { suggestionSource: 'Ai' }),
+        item('m-none', { suggestionSource: 'None', suggestedCategoryId: null }),
+        item('m-transfer', { suggestedType: 'Transfer', suggestedCategoryId: null }),
+      ]);
+
+      expect(row('m-ai')).not.toBeNull();
+      expect(el().textContent).not.toContain('You filed this merchant');
+    });
   });
 
   it('shows a flagged item with the transactions it may duplicate', async () => {

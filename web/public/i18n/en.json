@@ -1546,6 +1546,7 @@
    "Ai": "AI suggestion",
    "None": "No suggestion"
   },
+  "learned": "You filed this merchant as {{category}}",
   "flagged": "Likely already registered",
   "flaggedHint": "More than one transaction you entered could be this movement. Link it to the right one, or confirm it if it is new.",
   "linkThis": "Link to this",
