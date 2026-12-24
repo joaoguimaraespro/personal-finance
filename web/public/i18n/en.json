@@ -171,7 +171,9 @@
   "InteractiveBrokers": "IBKR",
   "Demo": "Demo",
   "InterestEstimate": "Estimated",
-  "Binance": "Binance"
+  "Binance": "Binance",
+  "Bank": "Bank",
+  "BankFile": "Bank statement"
  },
  "audit": {
   "Created": "Created",

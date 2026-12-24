@@ -15,13 +15,19 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   // Any Content-Security-Policy violation (inline script/style/handler) fails the journey.
   const cspViolations: string[] = [];
   page.on('console', (msg) => {
-    if (/Content Security Policy|Refused to (execute|apply|load)/i.test(msg.text())) cspViolations.push(msg.text());
+    if (/Content Security Policy|Refused to (execute|apply|load)/i.test(msg.text()))
+      cspViolations.push(msg.text());
   });
 
   // First run: the app sends us to owner setup.
   await page.goto('/');
   // Styles really applied (a blocked stylesheet leaves an unstyled but functional page).
-  expect(await page.locator('.card').first().evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).not.toBe('0px');
+  expect(
+    await page
+      .locator('.card')
+      .first()
+      .evaluate((e) => getComputedStyle(e).borderTopLeftRadius),
+  ).not.toBe('0px');
   await expect(page).toHaveURL(/\/setup$/);
   await page.getByLabel('Setup token').fill(SETUP_TOKEN);
   await page.getByLabel('Email').fill(EMAIL);
@@ -38,6 +44,7 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   await expect(page.getByText("I've saved them")).toBeVisible();
   await page.getByRole('button', { name: "I've saved them" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await context.storageState({ path: 'e2e/.auth/owner.json' });
 
   await seedDemo(page.request, context, year, month);
 
@@ -119,11 +126,16 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   await page.goto('/connections');
   for (const profile of ['a', 'b']) {
     // The empty state repeats the add buttons; use the page header's.
-    await page.locator('app-page-header').getByRole('button', { name: /Demo broker/ }).click();
+    await page
+      .locator('app-page-header')
+      .getByRole('button', { name: /Demo broker/ })
+      .click();
     await page.getByLabel('Name').fill(`Demo broker ${profile.toUpperCase()}`);
     await page.getByLabel('Profile').fill(profile);
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText(`Demo broker ${profile.toUpperCase()}`, { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(`Demo broker ${profile.toUpperCase()}`, { exact: true }),
+    ).toBeVisible();
   }
   await expect(page.getByText('Succeeded', { exact: false })).toHaveCount(2, { timeout: 60_000 });
   if (shots) await page.screenshot({ path: `${shots}/connections.png` });
@@ -134,7 +146,10 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   // Same ISIN at two brokers: one consolidated line; expanding it lists each broker holding.
   await vwce.click();
   await expect(vwce).toHaveAttribute('aria-expanded', 'true');
-  const holdings = page.getByRole('row').filter({ hasText: 'Demo broker A' }).filter({ hasText: 'Demo broker B' });
+  const holdings = page
+    .getByRole('row')
+    .filter({ hasText: 'Demo broker A' })
+    .filter({ hasText: 'Demo broker B' });
   await expect(holdings).toBeVisible();
   await expect(page.getByText('TWR')).toBeVisible();
   // All-time return states where it starts; one period control drives every return and the chart, and a
@@ -173,19 +188,34 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   if (shots) await page.screenshot({ path: `${shots}/ai-token.png` });
   await page.keyboard.press('Escape');
 
-  const mcpAs = (bearer: string) => async (method: string, params: object = {}) => {
-    const res = await page.request.post('/mcp', {
-      headers: { Authorization: `Bearer ${bearer}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
-      data: { jsonrpc: '2.0', id: 1, method, params },
-    });
-    expect(res.status()).toBe(200);
-    const text = await res.text();
-    // Streamable HTTP may answer as a single SSE event.
-    const json = text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data:'))!.slice(5);
-    return JSON.parse(json).result;
-  };
+  const mcpAs =
+    (bearer: string) =>
+    async (method: string, params: object = {}) => {
+      const res = await page.request.post('/mcp', {
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          Accept: 'application/json, text/event-stream',
+          'Content-Type': 'application/json',
+        },
+        data: { jsonrpc: '2.0', id: 1, method, params },
+      });
+      expect(res.status()).toBe(200);
+      const text = await res.text();
+      // Streamable HTTP may answer as a single SSE event.
+      const json = text.startsWith('{')
+        ? text
+        : text
+            .split('\n')
+            .find((l) => l.startsWith('data:'))!
+            .slice(5);
+      return JSON.parse(json).result;
+    };
   const mcp = mcpAs(token);
-  await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
+  await mcp('initialize', {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'e2e', version: '1' },
+  });
   const tools = (await mcp('tools/list')).tools.map((t: { name: string }) => t.name).sort();
   expect(tools).toEqual([
     'get_budget_status',
@@ -196,10 +226,16 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
     'get_monthly_summary',
     'get_year_breakdown', // overview.read
   ]);
-  const call = await mcp('tools/call', { name: 'get_expense_summary', arguments: { category: 'restaurants' } });
+  const call = await mcp('tools/call', {
+    name: 'get_expense_summary',
+    arguments: { category: 'restaurants' },
+  });
   expect(call.content[0].text).toContain('"category":"Restaurants"');
   const denied = await page.request.post('/mcp', {
-    headers: { Authorization: 'Bearer pf_00000000_invalid', Accept: 'application/json, text/event-stream' },
+    headers: {
+      Authorization: 'Bearer pf_00000000_invalid',
+      Accept: 'application/json, text/event-stream',
+    },
     data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
   });
   expect(denied.status()).toBe(401);
@@ -219,27 +255,54 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   const writer = mcpAs((await writerBlock.innerText()).trim());
   await page.keyboard.press('Escape');
 
-  await writer('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e-writer', version: '1' } });
-  type ListedTool = { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } };
+  await writer('initialize', {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'e2e-writer', version: '1' },
+  });
+  type ListedTool = {
+    name: string;
+    annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+  };
   const writerTools: ListedTool[] = (await writer('tools/list')).tools;
   expect(writerTools.find((t) => t.name === 'get_goals')?.annotations?.readOnlyHint).toBe(true);
-  expect(writerTools.find((t) => t.name === 'create_transaction')?.annotations?.readOnlyHint).toBe(false);
-  expect(writerTools.find((t) => t.name === 'delete_transaction')?.annotations?.destructiveHint).toBe(true);
+  expect(writerTools.find((t) => t.name === 'create_transaction')?.annotations?.readOnlyHint).toBe(
+    false,
+  );
+  expect(
+    writerTools.find((t) => t.name === 'delete_transaction')?.annotations?.destructiveHint,
+  ).toBe(true);
   const text = (result: { content: { text: string }[] }) => JSON.parse(result.content[0].text).data;
-  const accounts = text(await writer('tools/call', { name: 'get_accounts', arguments: {} })).items as { id?: string }[];
+  const accounts = text(await writer('tools/call', { name: 'get_accounts', arguments: {} }))
+    .items as { id?: string }[];
   const accountId = accounts.find((a) => a.id)!.id;
-  const created = text(await writer('tools/call', {
-    name: 'create_transaction',
-    arguments: { type: 'expense', date: `${year}-${String(month).padStart(2, '0')}-01`, amount: 4.2, account_id: accountId, category: 'groceries', description: 'Coffee via AI' },
-  }));
+  const created = text(
+    await writer('tools/call', {
+      name: 'create_transaction',
+      arguments: {
+        type: 'expense',
+        date: `${year}-${String(month).padStart(2, '0')}-01`,
+        amount: 4.2,
+        account_id: accountId,
+        category: 'groceries',
+        description: 'Coffee via AI',
+      },
+    }),
+  );
   expect(created.summary).toContain('4.20 EUR');
-  const removed = await writer('tools/call', { name: 'delete_transaction', arguments: { transaction_id: created.id } });
+  const removed = await writer('tools/call', {
+    name: 'delete_transaction',
+    arguments: { transaction_id: created.id },
+  });
   expect(removed.isError).toBeFalsy();
 
   // The deletion waits in the recycle bin; one click restores it.
   await page.goto('/ai');
   await page.getByRole('tab', { name: /Recycle bin/ }).click();
-  const recycled = page.locator('section[aria-labelledby="ai-recycle-title"]').getByRole('row').filter({ hasText: 'Coffee via AI' });
+  const recycled = page
+    .locator('section[aria-labelledby="ai-recycle-title"]')
+    .getByRole('row')
+    .filter({ hasText: 'Coffee via AI' });
   await expect(recycled).toBeVisible();
   await expect(recycled).toContainText('30 day(s)');
   if (shots) await page.screenshot({ path: `${shots}/ai-recycle-bin.png`, fullPage: true });
@@ -257,7 +320,10 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
 
   // Language switch is instant and total.
   await page.goto('/dashboard');
-  await page.getByRole('group', { name: 'Language' }).getByRole('button', { name: 'PT', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'Language' })
+    .getByRole('button', { name: 'PT', exact: true })
+    .click();
   await expect(page.getByText('Visão mensal')).toBeVisible();
   await page.waitForTimeout(800);
   if (shots) await page.screenshot({ path: `${shots}/dashboard-pt.png` });
@@ -265,7 +331,10 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   expect(cspViolations).toEqual([]);
 
   // Dark mode.
-  await page.getByRole('group', { name: 'Language' }).getByRole('button', { name: 'EN', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'Language' })
+    .getByRole('button', { name: 'EN', exact: true })
+    .click();
   await page.goto('/monthly');
   await page.evaluate(() => localStorage.setItem('pf.theme', 'dark'));
   await page.reload();
