@@ -3,6 +3,7 @@ using Integrations.Application;
 using Integrations.Application.Contracts;
 using Integrations.Application.Instruments;
 using Integrations.Application.Sync;
+using Integrations.Infrastructure.Banks.Statements;
 using Integrations.Infrastructure.Binance;
 using Integrations.Infrastructure.Demo;
 using Integrations.Infrastructure.EnableBanking;
@@ -74,6 +75,7 @@ public static class IntegrationsInfrastructure
         services.AddSingleton<RateGate>();
         services.AddScoped<IInvestmentProviderFactory, InvestmentProviderFactory>();
         services.AddScoped<Application.Banks.IBankProviderFactory, Banks.BankProviderFactory>();
+        services.AddBankStatementParsers(typeof(IntegrationsInfrastructure).Assembly);
         services.AddSingleton<ICsvHistoryParser, Trading212CsvHistoryParser>();
 
         // Add-transaction autofill. Keys come from environment configuration only (MarketData__*); without them
