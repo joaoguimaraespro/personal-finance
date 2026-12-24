@@ -39,8 +39,8 @@ provider keys, session ids or full IBANs.
 | POST | `/api/banks/connections/{id}/renew` | | `{ redirectUrl }` |
 | PATCH | `/api/banks/connections/{id}` | `{ displayName?, paused? }` | 204 |
 | DELETE | `/api/banks/connections/{id}` | | 204 (revokes the session at the provider) |
-| POST | `/api/banks/statements/preview` | multipart file + `appAccountId` | bank detected, rows, new, alreadyKnown |
-| POST | `/api/banks/statements/import` | same | `{ added, skipped }` |
+| POST | `/api/banks/statements/preview` | multipart file + `appAccountId` | `{ bank, rows: [{ bookedOn, description, amount, currency, direction, status }], new, alreadyKnown }`; 400 on an unrecognised file |
+| POST | `/api/banks/statements/import` | same | `{ added, linked, skipped }` (`linked`: matched to a transaction typed by hand) |
 
 The provider's `redirect_url` is the SPA route `/connections/bank-callback?code&state`, not an API route: the
 session cookie is `SameSite=Strict`, so a cross-site redirect from the bank carries no cookie. The page loads without

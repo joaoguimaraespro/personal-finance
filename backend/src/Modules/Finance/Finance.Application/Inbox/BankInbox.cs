@@ -7,7 +7,9 @@ namespace Finance.Application.Inbox;
 
 public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySuggester suggester) : IBankInbox
 {
-    public sealed record Admission(IReadOnlyList<BankMovement> Movements, InboxAddResult Result);
+    /// <summary>The new inbox items, the counts, and what happened to each movement in batch order.</summary>
+    public sealed record Admission(IReadOnlyList<BankMovement> Movements, InboxAddResult Result,
+        IReadOnlyList<InboxAdmission> Outcomes);
 
     public static readonly Error AccountNotFound = Error.NotFound("BankInbox.Account", "Account not found.");
 
@@ -20,13 +22,7 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
             return AccountNotFound;
         }
 
-        var identities = batch.Movements.Select(m => m.Draft.Identity.Trim()).Distinct(StringComparer.Ordinal).ToList();
-        var known = await db.BankMovements
-            .Where(m => m.AccountId == batch.AccountId && identities.Contains(m.Identity))
-            .Select(m => m.Identity)
-            .ToListAsync(ct);
-
-        var admission = Admit(batch.AccountId, batch.Source, batch.Movements, known.ToHashSet(StringComparer.Ordinal));
+        var admission = await AdmitAsync(batch, ct);
         await SuggestAsync(admission.Movements, batch, ct);
         var linked = DuplicateFinder.Resolve(admission.Movements,
             await LedgerCandidatesAsync(batch.AccountId, currency, admission.Movements, ct), clock.GetUtcNow());
@@ -34,6 +30,38 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         db.BankMovements.AddRange(admission.Movements);
         await db.SaveChangesAsync(ct);
         return admission.Result with { Added = admission.Result.Added - linked, Linked = linked };
+    }
+
+    public async Task<Result<IReadOnlyList<InboxAdmission>>> PreviewAsync(InboxBatch batch, CancellationToken ct)
+    {
+        if (!await db.Accounts.AnyAsync(a => a.Id == batch.AccountId, ct))
+        {
+            return AccountNotFound;
+        }
+
+        return Result.Success((await AdmitAsync(batch, ct)).Outcomes);
+    }
+
+    private async Task<Admission> AdmitAsync(InboxBatch batch, CancellationToken ct)
+    {
+        if (batch.Movements.Count == 0)
+        {
+            return Admit(batch.AccountId, batch.Source, [], new HashSet<string>());
+        }
+
+        var identities = batch.Movements.Select(m => m.Draft.Identity.Trim()).Distinct(StringComparer.Ordinal).ToList();
+        var known = await db.BankMovements
+            .Where(m => m.AccountId == batch.AccountId && identities.Contains(m.Identity))
+            .Select(m => m.Identity)
+            .ToListAsync(ct);
+        var from = batch.Movements.Min(m => m.Draft.BookedOn);
+        var to = batch.Movements.Max(m => m.Draft.BookedOn);
+        var otherSource = await db.BankMovements.AsNoTracking()
+            .Where(m => m.AccountId == batch.AccountId && m.Source != batch.Source && m.BookedOn >= from &&
+                        m.BookedOn <= to)
+            .ToListAsync(ct);
+        return Admit(batch.AccountId, batch.Source, batch.Movements, known.ToHashSet(StringComparer.Ordinal),
+            otherSource);
     }
 
     private async Task<List<LedgerCandidate>> LedgerCandidatesAsync(Guid accountId, string accountCurrency,
@@ -52,7 +80,14 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
                         !db.BankMovements.Any(b => b.TransactionId == t.Id))
             .Select(t => new
             {
-                t.Id, t.OccurredOn, t.AccountId, t.CounterAccountId, t.Type, t.IsRefund, t.FromOutside, t.BaseAmount,
+                t.Id,
+                t.OccurredOn,
+                t.AccountId,
+                t.CounterAccountId,
+                t.Type,
+                t.IsRefund,
+                t.FromOutside,
+                t.BaseAmount,
                 t.OriginalAmount,
             })
             .ToListAsync(ct);
@@ -105,38 +140,48 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
     }
 
     /// <summary>
-    /// Which movements of <paramref name="batch"/> become new inbox items: booked, valid, and with an identity that is
-    /// neither in <paramref name="known"/> nor earlier in the batch.
+    /// Which movements of <paramref name="batch"/> become new inbox items: booked, valid, with an identity that is
+    /// neither in <paramref name="known"/> nor earlier in the batch, and not already brought by
+    /// <paramref name="otherSource"/>.
     /// </summary>
     public static Admission Admit(Guid accountId, DataSource source, IReadOnlyList<IncomingMovement> batch,
-        IReadOnlySet<string> known)
+        IReadOnlySet<string> known, IReadOnlyList<BankMovement>? otherSource = null)
     {
         var seen = new HashSet<string>(known, StringComparer.Ordinal);
-        var added = new List<BankMovement>();
-        int knownCount = 0, pending = 0, invalid = 0;
-        foreach (var incoming in batch)
+        var outcomes = new InboxAdmission[batch.Count];
+        var fresh = new List<(int Index, BankMovement Movement)>();
+        for (var i = 0; i < batch.Count; i++)
         {
-            if (!incoming.IsBooked)
+            if (!batch[i].IsBooked)
             {
-                pending++;
+                outcomes[i] = InboxAdmission.Pending;
                 continue;
             }
 
-            var created = BankMovement.Create(accountId, source, incoming.Draft);
+            var created = BankMovement.Create(accountId, source, batch[i].Draft);
             if (created.IsFailure)
             {
-                invalid++;
+                outcomes[i] = InboxAdmission.Invalid;
             }
             else if (!seen.Add(created.Value.Identity))
             {
-                knownCount++;
+                outcomes[i] = InboxAdmission.Known;
             }
             else
             {
-                added.Add(created.Value);
+                fresh.Add((i, created.Value));
             }
         }
 
-        return new Admission(added, new InboxAddResult(added.Count, knownCount, pending, invalid));
+        var covered = CrossSourceMatcher.Covered(fresh.Select(f => f.Movement).ToList(), otherSource ?? []);
+        foreach (var (index, _) in fresh.Where(f => covered.Contains(f.Movement)))
+        {
+            outcomes[index] = InboxAdmission.Known;
+        }
+
+        int Count(InboxAdmission outcome) => outcomes.Count(o => o == outcome);
+        return new Admission(fresh.Select(f => f.Movement).Where(m => !covered.Contains(m)).ToList(),
+            new InboxAddResult(Count(InboxAdmission.New), Count(InboxAdmission.Known), Count(InboxAdmission.Pending),
+                Count(InboxAdmission.Invalid)), outcomes);
     }
 }

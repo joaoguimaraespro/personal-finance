@@ -25,11 +25,24 @@ public sealed record InboxBatch(
 /// </summary>
 public sealed record InboxAddResult(int Added, int Known, int Pending, int Invalid, int Linked = 0);
 
+/// <summary>What the inbox does, or would do, with one movement of a batch.</summary>
+public enum InboxAdmission
+{
+    New = 0,
+    Known = 1,
+    Pending = 2,
+    Invalid = 3,
+}
+
 /// <summary>
 /// The only way bank movements reach Finance. Movements land in the inbox, never in the ledger: nothing counts until
-/// the owner confirms it. A movement whose identity the account already has, in any state, is not added again.
+/// the owner confirms it. A movement whose identity the account already has, in any state, is not added again, and
+/// neither is a statement-file row for a movement the bank link already brought, or the reverse.
 /// </summary>
 public interface IBankInbox
 {
     Task<Result<InboxAddResult>> AddAsync(InboxBatch batch, CancellationToken ct);
+
+    /// <summary>What <see cref="AddAsync"/> would do with each movement, in batch order. Stores nothing.</summary>
+    Task<Result<IReadOnlyList<InboxAdmission>>> PreviewAsync(InboxBatch batch, CancellationToken ct);
 }

@@ -36,6 +36,9 @@ public sealed class BankSyncPipelineTests
             return Task.FromResult(Result.Success(new InboxAddResult(added, booked.Count - added,
                 batch.Movements.Count - booked.Count, 0)));
         }
+
+        public Task<Result<IReadOnlyList<InboxAdmission>>> PreviewAsync(InboxBatch batch, CancellationToken ct) =>
+            throw new NotSupportedException("A sync adds its movements without a preview.");
     }
 
     private sealed class ReversibleProtector : ICredentialProtector

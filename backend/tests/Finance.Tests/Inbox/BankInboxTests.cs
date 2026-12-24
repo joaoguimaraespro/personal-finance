@@ -74,4 +74,54 @@ public sealed class BankInboxTests
     public void A_file_batch_keeps_its_source() =>
         BankInbox.Admit(Account, DataSource.BankFile, [Booked("a")], new HashSet<string>())
             .Movements.ShouldHaveSingleItem().Source.ShouldBe(DataSource.BankFile);
+
+    private static IncomingMovement FileRow(string identity, string description, int day = 15, decimal amount = 2.40m,
+        MovementDirection direction = MovementDirection.Out, string currency = "EUR") =>
+        new(new BankMovementDraft(identity, new DateOnly(2026, 12, day), null, amount, currency, direction,
+            description, null), IsBooked: true);
+
+    private static BankMovement Synced(string identity, string description) =>
+        BankMovement.Create(Account, DataSource.Bank, FileRow(identity, description).Draft).Value;
+
+    private static BankInbox.Admission AdmitFile(IReadOnlyList<BankMovement> synced, params IncomingMovement[] rows) =>
+        BankInbox.Admit(Account, DataSource.BankFile, rows, new HashSet<string>(), synced);
+
+    [Fact]
+    public void A_file_row_for_a_synced_movement_is_known_even_when_the_bank_words_it_differently()
+    {
+        var admission = AdmitFile([Synced("ref:1", "COMPRA 4521 CAFE EXEMPLO")], FileRow("h:1", "Cafe Exemplo Lisboa"));
+
+        admission.Result.ShouldBe(new InboxAddResult(Added: 0, Known: 1, Pending: 0, Invalid: 0));
+        admission.Outcomes.ShouldBe([InboxAdmission.Known]);
+    }
+
+    [Fact]
+    public void Each_synced_movement_covers_only_one_identical_file_row()
+    {
+        var admission = AdmitFile([Synced("ref:1", "Cafe Exemplo")],
+            FileRow("h:1", "Cafe Exemplo"), FileRow("h:2", "Cafe Exemplo"));
+
+        admission.Outcomes.ShouldBe([InboxAdmission.Known, InboxAdmission.New]);
+    }
+
+    [Fact]
+    public void A_synced_movement_covers_the_row_of_the_same_merchant_first()
+    {
+        var admission = AdmitFile([Synced("ref:1", "COMPRA 4521 CAFE EXEMPLO")],
+            FileRow("h:1", "Padaria Exemplo"), FileRow("h:2", "Cafe Exemplo"));
+
+        admission.Movements.ShouldHaveSingleItem().Identity.ShouldBe("h:1");
+    }
+
+    [Fact]
+    public void Another_day_amount_direction_or_currency_is_another_movement()
+    {
+        var admission = AdmitFile([Synced("ref:1", "Cafe Exemplo")],
+            FileRow("h:1", "Cafe Exemplo", day: 16),
+            FileRow("h:2", "Cafe Exemplo", amount: 2.41m),
+            FileRow("h:3", "Cafe Exemplo", direction: MovementDirection.In),
+            FileRow("h:4", "Cafe Exemplo", currency: "USD"));
+
+        admission.Result.Added.ShouldBe(4);
+    }
 }

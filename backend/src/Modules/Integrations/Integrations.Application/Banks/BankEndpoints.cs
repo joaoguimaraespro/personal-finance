@@ -110,7 +110,7 @@ public static class BankEndpoints
     private static readonly Error NotFound = Error.NotFound("BankConnection.NotFound", "Bank connection not found.");
     private static readonly Error AccountNotFound = Error.NotFound("BankAccount.NotFound", "Bank account not found.");
     private static readonly Error UnknownBank = Error.Validation("BankConnection.Bank", "This bank is not available.");
-    private static readonly Error UnknownAppAccount = Error.Validation("BankAccount.AppAccount",
+    internal static readonly Error UnknownAppAccount = Error.Validation("BankAccount.AppAccount",
         "Choose an active bank, savings, credit card, cash or other account.");
     private static readonly Error FutureSyncFrom = Error.Validation("BankAccount.SyncFrom",
         "The start date cannot be in the future.");
@@ -164,6 +164,7 @@ public static class BankEndpoints
         group.MapPost("/connections/{id:guid}/renew", RenewAsync);
         group.MapPatch("/connections/{id:guid}", UpdateAsync).Validate<UpdateBankConnectionRequest>();
         group.MapDelete("/connections/{id:guid}", DeleteAsync);
+        group.MapStatements();
         return app;
     }
 
