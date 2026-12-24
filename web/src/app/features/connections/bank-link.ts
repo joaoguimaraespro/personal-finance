@@ -34,11 +34,11 @@ import { APP_ICONS } from '../../shared/icons';
 import { ModalComponent } from '../../shared/modal';
 import { SelectComponent, SelectOption } from '../../shared/select';
 import { StatusBadgeComponent, StatusTone } from '../../shared/status-badge';
+import { consentExpiresSoon } from './bank-consent';
+import { BankGuideComponent } from './bank-guide';
 import { StatementUploadComponent } from './statement-upload';
 
 const BANK_COUNTRY = 'PT';
-const EXPIRY_WARNING_DAYS = 14;
-const DAY_MS = 86_400_000;
 const MAPPABLE_KINDS: AccountKind[] = ['Bank', 'Savings', 'CreditCard', 'Cash', 'Other'];
 
 interface MappingDraft {
@@ -82,6 +82,7 @@ export class BankRedirect {
     DateFieldComponent,
     StatusBadgeComponent,
     StatementUploadComponent,
+    BankGuideComponent,
   ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -106,6 +107,16 @@ export class BankRedirect {
           </button>
         </div>
       </div>
+
+      @if (provider.value(); as keys) {
+        @if (connections.hasValue()) {
+          <app-bank-guide
+            class="mb-4 block"
+            [configured]="keys.configured"
+            [connections]="list()"
+          />
+        }
+      }
 
       @if (provider.hasValue() && !provider.value()?.configured) {
         <p
@@ -621,12 +632,7 @@ export class BankSectionComponent {
     }
   }
 
-  protected expiresSoon(c: BankConnection): boolean {
-    if (!c.consentExpiresOn) return false;
-    const today = new Date();
-    const startOfToday = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-    return Date.parse(c.consentExpiresOn) - startOfToday <= EXPIRY_WARNING_DAYS * DAY_MS;
-  }
+  protected readonly expiresSoon = consentExpiresSoon;
 
   protected accountName(id: string): string {
     return (

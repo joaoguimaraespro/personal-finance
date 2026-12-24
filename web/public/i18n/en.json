@@ -717,7 +717,7 @@
   "receivable": "Owed to you"
  },
  "connections": {
-  "subtitle": "Read-only links to your brokers. They can never trade, transfer or change settings.",
+  "subtitle": "Read-only links to your brokers and banks. They can never trade, transfer or change settings.",
   "readOnly": "read-only",
   "status": {
    "Active": "Active",
@@ -1671,6 +1671,59 @@
     "unsupported": "This file format is not supported yet, so nothing was imported. Choose a Revolut account statement in CSV format.",
     "unreadable": "This statement could not be read, so nothing was imported. Export it again from the bank and do not edit it.",
     "file": "Choose a statement file up to 10 MB."
+   }
+  },
+  "guide": {
+   "title": "Set up bank sync",
+   "progress": "{{done}} of {{total}} steps done",
+   "intro": "Bank data comes through Enable Banking, with your own free application. You set it up once; after that you only renew each bank's consent.",
+   "stepsLabel": "Steps to set up bank sync",
+   "done": "Done:",
+   "optional": "optional",
+   "redirectUrl": "Redirect URL of this installation",
+   "copy": "Copy",
+   "links": {
+    "account": "Open Enable Banking",
+    "activate": "Enable Banking questions and answers"
+   },
+   "security": "The app can only read balances and movements: it blocks every other request before it leaves your server. The key and the bank consents are stored encrypted, and are never shown again, exported or given to AI clients.",
+   "steps": {
+    "account": {
+     "title": "Create an Enable Banking account",
+     "body": "Sign up at Enable Banking and open its Control Panel."
+    },
+    "application": {
+     "title": "Create a production application",
+     "body": "In the Control Panel, register an application for the production environment with account information only, no payments. Give it the redirect URL below, exactly as shown."
+    },
+    "privateKey": {
+     "title": "Download the private key",
+     "body": "Keep the .pem file with the application's private key, and note the application id. Do not share the file or send it by email."
+    },
+    "activate": {
+     "title": "Link your own accounts to activate it",
+     "body": "In the Control Panel, link the bank accounts you own. This activates the application in restricted mode: free, for personal use only, and limited to those accounts."
+    },
+    "keys": {
+     "title": "Paste the application id and the key here",
+     "body": "Choose Provider keys above, paste the application id and the whole contents of the .pem file, and save."
+    },
+    "link": {
+     "title": "Link your banks",
+     "body": "Choose Link a bank and sign in at the bank. Do it once for each one: Revolut, Santander Totta, Millennium BCP and Caixa Geral de Depósitos."
+    },
+    "map": {
+     "title": "Map every account",
+     "body": "Choose Map accounts and pick the app account each bank account feeds, or create a new one. The first sync starts right away and its movements wait in the inbox."
+    },
+    "renew": {
+     "title": "Renew the consent every 180 days",
+     "body": "Banks end the consent after 180 days at most. The app reminds you 14 days before; choose Renew consent and sign in at the bank again. Your accounts and movements stay as they are."
+    },
+    "statement": {
+     "title": "Import a Revolut statement when sync is not available",
+     "body": "In Revolut, open the account, ask for its statement in Excel (CSV) format and save the file. Then choose Import statement above. Movements the app already has are skipped."
+    }
    }
   }
  }

@@ -147,6 +147,18 @@ describe('Bank link', () => {
       await settle(fixture);
     };
 
+    it('shows the setup guide open until a bank is linked', async () => {
+      await open([], { configured: false, applicationId: null });
+
+      expect(el().querySelector<HTMLDetailsElement>('app-bank-guide details')?.open).toBe(true);
+    });
+
+    it('keeps the setup guide collapsed once a bank is linked', async () => {
+      await open();
+
+      expect(el().querySelector<HTMLDetailsElement>('app-bank-guide details')?.open).toBe(false);
+    });
+
     it('asks for the provider keys when they are not set and saves them write-only', async () => {
       await open([], { configured: false, applicationId: null });
 
