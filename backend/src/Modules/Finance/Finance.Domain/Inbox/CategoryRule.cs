@@ -38,6 +38,19 @@ public sealed class CategoryRule : Entity, IAuditable
         return learned.IsSuccess ? rule : Result.Failure<CategoryRule>(learned.Error);
     }
 
+    /// <summary>A rule read back from an archive, with the use it already had.</summary>
+    public static Result<CategoryRule> Restore(string merchantKey, RuleTarget target, int hits,
+        DateTimeOffset lastUsed)
+    {
+        var restored = FromConfirmation(merchantKey, target, lastUsed);
+        if (restored.IsSuccess)
+        {
+            restored.Value.Hits = Math.Max(0, hits);
+        }
+
+        return restored;
+    }
+
     /// <summary>The owner confirmed another movement from this merchant as <paramref name="target"/>.</summary>
     public Result Learn(RuleTarget target, DateTimeOffset now)
     {

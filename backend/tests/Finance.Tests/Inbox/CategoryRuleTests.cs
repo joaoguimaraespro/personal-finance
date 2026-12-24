@@ -113,6 +113,27 @@ public sealed class CategoryRuleTests
             .ShouldBe(CategoryRuleErrors.UnsupportedType);
 
     [Fact]
+    public void A_restored_rule_keeps_its_hits_and_last_use()
+    {
+        var rule = CategoryRule.Restore(Merchant, Expense(Groceries), hits: 7, Now).Value;
+
+        rule.MerchantKey.ShouldBe(Merchant);
+        rule.CategoryId.ShouldBe(Groceries);
+        rule.Hits.ShouldBe(7);
+        rule.LastUsedUtc.ShouldBe(Now);
+    }
+
+    [Fact]
+    public void A_restored_rule_follows_the_same_checks_as_a_learned_one()
+    {
+        CategoryRule.Restore(" ", Expense(Groceries), hits: 1, Now).Error
+            .ShouldBe(CategoryRuleErrors.MerchantKeyRequired);
+        CategoryRule.Restore(Merchant, new RuleTarget(TransactionType.Expense, null, null, null), hits: 1, Now).Error
+            .ShouldBe(CategoryRuleErrors.CategoryRequired);
+        CategoryRule.Restore(Merchant, Expense(Groceries), hits: -1, Now).Value.Hits.ShouldBe(0);
+    }
+
+    [Fact]
     public void Inbox_settings_start_with_ai_suggestions_off()
     {
         var settings = InboxSettings.CreateDefault();

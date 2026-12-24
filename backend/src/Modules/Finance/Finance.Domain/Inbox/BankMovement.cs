@@ -104,7 +104,11 @@ public sealed class BankMovement : Entity, IAuditable
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
 
-    public static Result<BankMovement> Create(Guid accountId, DataSource source, BankMovementDraft draft)
+    public static Result<BankMovement> Create(Guid accountId, DataSource source, BankMovementDraft draft) =>
+        Restore(Guid.CreateVersion7(), accountId, source, draft);
+
+    /// <summary>A movement read back from an archive under its own id, so restoring twice adds it once.</summary>
+    public static Result<BankMovement> Restore(Guid id, Guid accountId, DataSource source, BankMovementDraft draft)
     {
         if (source is not (DataSource.Bank or DataSource.BankFile))
         {
@@ -130,6 +134,7 @@ public sealed class BankMovement : Entity, IAuditable
         var counterparty = Sanitise(draft.Counterparty);
         return new BankMovement
         {
+            Id = id,
             AccountId = accountId,
             Source = source,
             Identity = draft.Identity.Trim(),
