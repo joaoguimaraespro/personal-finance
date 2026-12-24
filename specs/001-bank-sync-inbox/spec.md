@@ -154,12 +154,12 @@ same suggestions and duplicate checks.
 
 **Why this priority**: A fallback; the inbox and suggestions already deliver value with the bank link.
 
-**Independent Test**: Upload a synthetic statement file in each of the four banks' formats and check that the
+**Independent Test**: Upload a synthetic statement file in each supported bank's format (Revolut first) and check that the
 movements appear in the inbox; upload the same file again and check that nothing new appears.
 
 **Acceptance Scenarios**:
 
-1. **Given** a statement file from any of the four banks, **When** the owner uploads it and picks the app account,
+1. **Given** a statement file from a supported bank (Revolut in this feature), **When** the owner uploads it and picks the app account,
    **Then** a preview shows the movements found and, on confirm, they appear in the inbox.
 2. **Given** a file uploaded before, **When** it is uploaded again, **Then** movements already in the inbox, confirmed
    or ignored are skipped and the preview says how many.
@@ -247,8 +247,19 @@ movements appear in the inbox; upload the same file again and check that nothing
 
 **Statement files**
 
-- **FR-021**: The owner MUST be able to upload a statement file from any of the four banks, preview the movements and
-  send them to the inbox; an unrecognised file MUST be rejected with nothing added.
+- **FR-021**: The owner MUST be able to upload a Revolut statement file, preview the movements and send them to the
+  inbox; an unrecognised file MUST be rejected with nothing added. Santander Totta, Millennium BCP and CGD statement
+  files follow once the owner has described their export formats (João, 2026-12-19: option 3); all four banks sync
+  directly through the bank link in the meantime.
+
+**Setup guide**
+
+- **FR-025**: The app MUST show, on the Connections page, a step-by-step guide to set up bank sync from nothing:
+  create the Enable Banking account and a production application (account information only), with the exact redirect
+  URL of this installation to copy; download the private key; activate restricted mode by linking one's own accounts
+  in the Enable Banking Control Panel; paste the application id and key; link each bank; map each account; what
+  renewing consent every 180 days involves; and how to export a Revolut statement. Each step shows whether it is
+  already done in this installation (keys saved, a bank linked, accounts mapped).
 
 **Data**
 
