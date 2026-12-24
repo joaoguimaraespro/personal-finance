@@ -55,6 +55,8 @@ import {
   InstrumentQuoteResult,
   InstrumentSearchResult,
   MonthlyComparison,
+  StatementImportResult,
+  StatementPreview,
   Overview,
   Page,
   QuickAddDefaults,
@@ -412,6 +414,23 @@ export class Api {
   updateBankConnection = (id: string, body: { displayName?: string; paused?: boolean }) =>
     this.http.patch<void>(`/api/banks/connections/${id}`, body);
   deleteBankConnection = (id: string) => this.http.delete<void>(`/api/banks/connections/${id}`);
+  previewStatement = (file: File, appAccountId: string) =>
+    this.http.post<StatementPreview>(
+      '/api/banks/statements/preview',
+      statementForm(file, appAccountId),
+    );
+  importStatement = (file: File, appAccountId: string) =>
+    this.http.post<StatementImportResult>(
+      '/api/banks/statements/import',
+      statementForm(file, appAccountId),
+    );
+}
+
+function statementForm(file: File, appAccountId: string): FormData {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('appAccountId', appAccountId);
+  return form;
 }
 
 export interface PortfolioScope {

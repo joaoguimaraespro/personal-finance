@@ -203,6 +203,15 @@ describe('Bank link', () => {
       expect(redirect.go).toHaveBeenCalledWith('https://consent.example.test/auth?x=1');
     });
 
+    it('opens the statement upload without any bank linked', async () => {
+      await open([], { configured: false, applicationId: null });
+
+      button(el(), 'banks.statement.open').click();
+      await settle(fixture);
+
+      expect(document.querySelector('#statement-account')).not.toBeNull();
+    });
+
     it('shows each connection with its status, consent expiry and accounts', async () => {
       await open();
 

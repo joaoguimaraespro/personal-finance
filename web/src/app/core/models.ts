@@ -1134,3 +1134,29 @@ export interface BankConnection {
 export type MapBankAccountRequest = { syncFrom: string | null } & (
   { appAccountId: string } | { createAccount: { name: string; type: AccountKind } }
 );
+
+/** What the inbox does with one movement of a statement file. */
+export type InboxAdmission = 'New' | 'Known' | 'Pending' | 'Invalid';
+
+export interface StatementRow {
+  bookedOn: string;
+  description: string | null;
+  amount: number;
+  currency: string;
+  direction: 'In' | 'Out';
+  status: InboxAdmission;
+}
+
+export interface StatementPreview {
+  bank: string;
+  rows: StatementRow[];
+  new: number;
+  alreadyKnown: number;
+}
+
+/** `linked` movements matched a transaction typed by hand, so they skip the inbox. */
+export interface StatementImportResult {
+  added: number;
+  linked: number;
+  skipped: number;
+}

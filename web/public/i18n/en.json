@@ -1644,6 +1644,34 @@
    "cancelled": "The bank did not grant access. Start linking the bank again from Connections.",
    "invalidState": "This bank sign-in link is wrong, was already used or has expired. Start linking the bank again.",
    "back": "Back to connections"
+  },
+  "statement": {
+   "open": "Import statement",
+   "title": "Import a bank statement",
+   "intro": "Works with Revolut's account statement in CSV (Excel) format. Its movements go to the inbox, and the ones you already have are skipped. The file itself is not kept.",
+   "file": "Statement file",
+   "choose": "Choose file",
+   "chooseAnother": "Choose another file",
+   "noFile": "No file chosen",
+   "reading": "Reading the statement…",
+   "summary": "{{new}} new · {{known}} already known",
+   "nothingNew": "Every movement in this file is already in the app. There is nothing to import.",
+   "movements": "Movements in the statement",
+   "moreRows": "and {{n}} more",
+   "import": "Send to inbox",
+   "done": "Statement imported. Added to the inbox: {{added}}.",
+   "doneLinked": "Statement imported. Added to the inbox: {{added}}. Matched to transactions you had already typed: {{linked}}.",
+   "status": {
+    "New": "New",
+    "Known": "Already known",
+    "Pending": "Pending",
+    "Invalid": "Cannot be used"
+   },
+   "errors": {
+    "unsupported": "This file format is not supported yet, so nothing was imported. Choose a Revolut account statement in CSV format.",
+    "unreadable": "This statement could not be read, so nothing was imported. Export it again from the bank and do not edit it.",
+    "file": "Choose a statement file up to 10 MB."
+   }
   }
  }
 }

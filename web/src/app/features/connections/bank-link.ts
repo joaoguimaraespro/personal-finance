@@ -34,6 +34,7 @@ import { APP_ICONS } from '../../shared/icons';
 import { ModalComponent } from '../../shared/modal';
 import { SelectComponent, SelectOption } from '../../shared/select';
 import { StatusBadgeComponent, StatusTone } from '../../shared/status-badge';
+import { StatementUploadComponent } from './statement-upload';
 
 const BANK_COUNTRY = 'PT';
 const EXPIRY_WARNING_DAYS = 14;
@@ -80,6 +81,7 @@ export class BankRedirect {
     SelectComponent,
     DateFieldComponent,
     StatusBadgeComponent,
+    StatementUploadComponent,
   ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -95,6 +97,9 @@ export class BankRedirect {
         <div class="flex flex-wrap gap-2">
           <button hlmBtn variant="outline" (click)="openProvider()">
             <ng-icon name="lucideKeyRound" />{{ 'banks.providerKeys' | translate }}
+          </button>
+          <button hlmBtn variant="outline" (click)="statementOpen.set(true)">
+            <ng-icon name="lucideFileUp" />{{ 'banks.statement.open' | translate }}
           </button>
           <button hlmBtn (click)="openLink()">
             <ng-icon name="lucidePlus" />{{ 'banks.link' | translate }}
@@ -280,6 +285,12 @@ export class BankRedirect {
         </div>
       }
     </section>
+
+    <app-statement-upload
+      [open]="statementOpen()"
+      [accounts]="accountOptions()"
+      (closed)="statementOpen.set(false)"
+    />
 
     <app-modal
       [open]="providerOpen()"
@@ -554,6 +565,7 @@ export class BankSectionComponent {
   protected readonly list = computed(() => this.connections.value() ?? []);
   protected readonly busy = signal(false);
 
+  protected readonly statementOpen = signal(false);
   protected readonly providerOpen = signal(false);
   protected readonly applicationId = signal('');
   protected readonly privateKey = signal('');

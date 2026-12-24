@@ -1644,6 +1644,34 @@
    "cancelled": "O banco não deu acesso. Comece de novo a ligar o banco em Ligações.",
    "invalidState": "Esta ligação de entrada no banco está errada, já foi usada ou expirou. Comece de novo a ligar o banco.",
    "back": "Voltar às ligações"
+  },
+  "statement": {
+   "open": "Importar extrato",
+   "title": "Importar um extrato bancário",
+   "intro": "Funciona com o extrato de conta da Revolut em formato CSV (Excel). Os movimentos vão para a caixa de entrada e os que já tem são ignorados. O ficheiro não é guardado.",
+   "file": "Ficheiro do extrato",
+   "choose": "Escolher ficheiro",
+   "chooseAnother": "Escolher outro ficheiro",
+   "noFile": "Nenhum ficheiro escolhido",
+   "reading": "A ler o extrato…",
+   "summary": "{{new}} novos · {{known}} já conhecidos",
+   "nothingNew": "Todos os movimentos deste ficheiro já estão na aplicação. Não há nada para importar.",
+   "movements": "Movimentos do extrato",
+   "moreRows": "e mais {{n}}",
+   "import": "Enviar para a caixa de entrada",
+   "done": "Extrato importado. Adicionados à caixa de entrada: {{added}}.",
+   "doneLinked": "Extrato importado. Adicionados à caixa de entrada: {{added}}. Associados a transações que já tinha registado: {{linked}}.",
+   "status": {
+    "New": "Novo",
+    "Known": "Já conhecido",
+    "Pending": "Pendente",
+    "Invalid": "Não utilizável"
+   },
+   "errors": {
+    "unsupported": "Este formato de ficheiro ainda não é suportado, por isso nada foi importado. Escolha um extrato de conta da Revolut em formato CSV.",
+    "unreadable": "Não foi possível ler este extrato, por isso nada foi importado. Exporte-o de novo no banco e não o edite.",
+    "file": "Escolha um ficheiro de extrato até 10 MB."
+   }
   }
  }
 }
