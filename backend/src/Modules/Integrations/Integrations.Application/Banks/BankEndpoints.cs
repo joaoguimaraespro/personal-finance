@@ -145,12 +145,17 @@ public static class BankEndpoints
         group.MapPut("/accounts/{id:guid}", MapAccountAsync).Validate<MapBankAccountRequest>();
 
         group.MapPost("/connections/{id:guid}/sync", async (Guid id, IIntegrationsDb db, BankSyncQueue queue,
-            CancellationToken ct) =>
+            TimeProvider clock, CancellationToken ct) =>
         {
             var connection = await db.BankConnections.FindAsync([id], ct);
             if (connection is null)
             {
                 return ResultHttp.Problem(NotFound);
+            }
+
+            if (connection.ExpireIfLapsed(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)))
+            {
+                await db.SaveChangesAsync(ct);
             }
 
             if (connection.Status != BankConnectionStatus.Active)
@@ -266,7 +271,7 @@ public static class BankEndpoints
     }
 
     private static async Task<IResult> MapAccountAsync(Guid id, MapBankAccountRequest req, IIntegrationsDb db,
-        IFinanceDb finance, BankSyncQueue queue, TimeProvider clock, CancellationToken ct)
+        IFinanceDb finance, IBankInbox inbox, BankSyncQueue queue, TimeProvider clock, CancellationToken ct)
     {
         var link = await db.BankAccounts.FindAsync([id], ct);
         if (link is null)
@@ -302,7 +307,14 @@ public static class BankEndpoints
             appAccountId = existing.Id;
         }
 
+        if (link.AppAccountId is { } previous && previous != appAccountId &&
+            !await db.BankAccounts.AnyAsync(a => a.Id != link.Id && a.AppAccountId == previous, ct))
+        {
+            await inbox.MoveAsync(previous, appAccountId, ct);
+        }
+
         link.MapTo(appAccountId, syncFrom);
+        connection.ExpireIfLapsed(today);
         await db.SaveChangesAsync(ct);
         if (connection.Status == BankConnectionStatus.Active)
         {

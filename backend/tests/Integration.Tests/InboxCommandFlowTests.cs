@@ -230,4 +230,132 @@ public sealed class InboxCommandFlowTests(ApiFactory factory)
         (await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == movement.Id)).State
             .ShouldBe(BankMovementState.New);
     }
+
+    private static async Task AddLegAsync(Scope s, Guid account, string identity, MovementDirection direction,
+        DateOnly booked, Guid? other)
+    {
+        const string suffix = "7001";
+        var own = other is { } id ? new Dictionary<string, Guid> { [suffix] = id } : new Dictionary<string, Guid>();
+        (await s.Inbox.AddAsync(new InboxBatch(account, DataSource.Bank,
+        [
+            new IncomingMovement(new BankMovementDraft(identity, booked, null, 200m, "EUR", direction,
+                $"TRF PERNAS {identity}", null), IsBooked: true, suffix),
+        ], own), CancellationToken.None)).IsSuccess.ShouldBeTrue();
+    }
+
+    private static Task<List<BankMovement>> LegsAsync(Scope s, Guid current, Guid savings) =>
+        s.Db.BankMovements.AsNoTracking().Where(m => m.AccountId == current || m.AccountId == savings).ToListAsync();
+
+    [Fact]
+    public async Task Confirm_all_books_a_transfer_between_own_accounts_once()
+    {
+        using var s = await ScopeAsync();
+        var current = await AccountAsync(s.Db, "Legs all current");
+        var savings = await AccountAsync(s.Db, "Legs all savings");
+        foreach (var month in new[] { 9, 10, 11 })
+        {
+            var day = new DateOnly(2026, month, 26);
+            await AddLegAsync(s, current, $"all-out-{month}", MovementDirection.Out, day, savings);
+            await AddLegAsync(s, savings, $"all-in-{month}", MovementDirection.In, day, current);
+        }
+
+        var ids = (await LegsAsync(s, current, savings)).Select(m => m.Id).ToList();
+        var result = await InboxCommands.ConfirmAllAsync(s.Db, s.Interest, s.Clock, CancellationToken.None, ids);
+
+        result.ShouldBe(new ConfirmAllResult(Confirmed: 3, Skipped: 0));
+        var booked = await s.Db.Transactions.AsNoTracking()
+            .Where(t => t.AccountId == current || t.CounterAccountId == current).ToListAsync();
+        booked.Count.ShouldBe(3);
+        booked.ShouldAllBe(t => t.Type == TransactionType.Transfer && t.AccountId == current &&
+                                t.CounterAccountId == savings && t.BaseAmount == 200m);
+        var legs = await LegsAsync(s, current, savings);
+        legs.Count(m => m.State == BankMovementState.Confirmed).ShouldBe(3);
+        legs.Count(m => m.State == BankMovementState.Linked && m.LinkedAutomatically).ShouldBe(3);
+        legs.GroupBy(m => m.TransactionId).ShouldAllBe(g => g.Count() == 2);
+    }
+
+    [Fact]
+    public async Task A_leg_that_arrives_after_its_transfer_was_confirmed_is_linked_to_it()
+    {
+        using var s = await ScopeAsync();
+        var current = await AccountAsync(s.Db, "Legs later current");
+        var savings = await AccountAsync(s.Db, "Legs later savings");
+        var day = new DateOnly(2026, 8, 26);
+        await AddLegAsync(s, current, "later-out", MovementDirection.Out, day, savings);
+        var outgoing = await s.Db.BankMovements.SingleAsync(m => m.AccountId == current);
+        var transaction = (await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, outgoing.Id,
+            new ConfirmRequest(), CancellationToken.None)).Value;
+
+        await AddLegAsync(s, savings, "later-in", MovementDirection.In, day.AddDays(1), current);
+        await AddLegAsync(s, savings, "later-in-again", MovementDirection.In, day.AddDays(1), current);
+
+        var incoming = await s.Db.BankMovements.AsNoTracking().Where(m => m.AccountId == savings)
+            .ToDictionaryAsync(m => m.Identity);
+        incoming["later-in"].State.ShouldBe(BankMovementState.Linked);
+        incoming["later-in"].TransactionId.ShouldBe(transaction.Id);
+        incoming["later-in-again"].State.ShouldBe(BankMovementState.New);
+    }
+
+    [Fact]
+    public async Task A_leg_synced_before_the_other_account_was_mapped_is_suggested_as_a_transfer()
+    {
+        using var s = await ScopeAsync();
+        var current = await AccountAsync(s.Db, "Legs unmapped current");
+        var savings = await AccountAsync(s.Db, "Legs unmapped savings");
+        var day = new DateOnly(2026, 7, 26);
+        await AddLegAsync(s, current, "unmapped-out", MovementDirection.Out, day, other: null);
+
+        await AddLegAsync(s, savings, "unmapped-in", MovementDirection.In, day, current);
+
+        var outgoing = await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.AccountId == current);
+        outgoing.SuggestedType.ShouldBe(TransactionType.Transfer);
+        outgoing.SuggestedCounterAccountId.ShouldBe(savings);
+    }
+
+    [Fact]
+    public async Task An_undone_leg_can_be_linked_to_its_transfer_again()
+    {
+        using var s = await ScopeAsync();
+        var current = await AccountAsync(s.Db, "Legs undo current");
+        var savings = await AccountAsync(s.Db, "Legs undo savings");
+        var day = new DateOnly(2026, 6, 26);
+        await AddLegAsync(s, current, "undo-out", MovementDirection.Out, day, savings);
+        await AddLegAsync(s, savings, "undo-in", MovementDirection.In, day, current);
+        var outgoing = await s.Db.BankMovements.SingleAsync(m => m.AccountId == current);
+        var incoming = await s.Db.BankMovements.SingleAsync(m => m.AccountId == savings);
+        var transaction = (await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, outgoing.Id,
+            new ConfirmRequest(), CancellationToken.None)).Value;
+        (await InboxCommands.UnlinkAsync(s.Db, incoming.Id, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+
+        (await InboxCommands.LinkAsync(s.Db, s.Clock, incoming.Id, transaction.Id, CancellationToken.None)).IsSuccess
+            .ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Movements_follow_their_bank_account_from_an_archived_account_to_an_active_one()
+    {
+        using var s = await ScopeAsync();
+        var old = await AccountAsync(s.Db, "Moved old bank");
+        var target = await AccountAsync(s.Db, "Moved new bank");
+        var category = await ExpenseCategoryAsync(s.Db);
+        var waiting = await AddAsync(s, old, "moved-new", 5m, "LOJA MUDADA");
+        var ignored = await AddAsync(s, old, "moved-ignored", 6m, "LOJA MUDADA");
+        await InboxCommands.IgnoreAsync(s.Db, s.Clock, ignored.Id, CancellationToken.None);
+        (await s.Db.Accounts.SingleAsync(a => a.Id == old)).Archive(s.Clock.GetUtcNow());
+        await s.Db.SaveChangesAsync(CancellationToken.None);
+        var request = new ConfirmRequest(CategoryId: category.Id);
+        (await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, waiting.Id, request, CancellationToken.None))
+            .IsFailure.ShouldBeTrue();
+        (await InboxEndpoints.ListAsync(s.Db, InboxList.New, old, CancellationToken.None)).ShouldHaveSingleItem();
+
+        await s.Inbox.MoveAsync(old, target, CancellationToken.None);
+
+        var confirmed = await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, waiting.Id, request,
+            CancellationToken.None);
+        confirmed.Value.AccountId.ShouldBe(target);
+        await AddAsync(s, target, "moved-ignored", 6m, "LOJA MUDADA");
+        var kept = await s.Db.BankMovements.AsNoTracking().SingleAsync(m => m.Identity == "moved-ignored");
+        kept.AccountId.ShouldBe(target);
+        kept.State.ShouldBe(BankMovementState.Ignored);
+    }
 }

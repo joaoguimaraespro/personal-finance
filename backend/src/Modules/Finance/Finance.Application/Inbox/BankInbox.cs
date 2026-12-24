@@ -26,6 +26,7 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         await SuggestAsync(admission.Movements, batch, ct);
         var linked = DuplicateFinder.Resolve(admission.Movements,
             await LedgerCandidatesAsync(batch.AccountId, currency, admission.Movements, ct), clock.GetUtcNow());
+        await SuggestOtherLegsAsync(admission.Movements, ct);
         await SuggestWithAiAsync(admission.Movements, ct);
         db.BankMovements.AddRange(admission.Movements);
         await db.SaveChangesAsync(ct);
@@ -40,6 +41,43 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         }
 
         return Result.Success((await AdmitAsync(batch, ct)).Outcomes);
+    }
+
+    public async Task MoveAsync(Guid fromAccountId, Guid toAccountId, CancellationToken ct)
+    {
+        var moving = await db.BankMovements
+            .Where(m => m.AccountId == fromAccountId &&
+                        !db.BankMovements.Any(o => o.AccountId == toAccountId && o.Identity == m.Identity))
+            .ToListAsync(ct);
+        foreach (var movement in moving)
+        {
+            movement.MoveTo(toAccountId);
+        }
+
+        var pointing = await db.BankMovements
+            .Where(m => m.State == BankMovementState.New && m.SuggestedCounterAccountId == fromAccountId &&
+                        m.AccountId != toAccountId)
+            .ToListAsync(ct);
+        foreach (var movement in pointing)
+        {
+            movement.Suggest(new InboxSuggestion(movement.SuggestedType, movement.SuggestedCategoryId, toAccountId,
+                movement.SuggestionSource));
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SuggestOtherLegsAsync(IReadOnlyList<BankMovement> added, CancellationToken ct)
+    {
+        var legs = added.Where(TransferLegs.IsWaitingTransfer).ToList();
+        if (legs.Count == 0)
+        {
+            return;
+        }
+
+        var others = legs.Select(m => m.SuggestedCounterAccountId).OfType<Guid>().Distinct().ToList();
+        TransferLegs.SuggestOtherSide(legs, await TransferLegs.WaitingAsync(db, others, legs.Min(m => m.BookedOn),
+            legs.Max(m => m.BookedOn), ct));
     }
 
     private async Task<Admission> AdmitAsync(InboxBatch batch, CancellationToken ct)
@@ -77,7 +115,8 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         var rows = await db.Transactions.AsNoTracking()
             .Where(t => (t.AccountId == accountId || t.CounterAccountId == accountId) &&
                         t.OccurredOn >= from && t.OccurredOn <= to &&
-                        !db.BankMovements.Any(b => b.TransactionId == t.Id))
+                        !db.BankMovements.Any(b => b.TransactionId == t.Id &&
+                            b.AccountId != (t.AccountId == accountId ? t.CounterAccountId : t.AccountId)))
             .Select(t => new
             {
                 t.Id,

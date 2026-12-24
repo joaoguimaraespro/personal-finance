@@ -1064,6 +1064,7 @@ export interface InboxConfirmRequest {
   nature?: ExpenseNature | null;
   counterAccountId?: string | null;
   description?: string | null;
+  fxRate?: number | null;
 }
 
 /** A merchant rule learned from confirmations: later movements from the merchant get its type and category. */

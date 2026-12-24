@@ -268,6 +268,49 @@ public sealed class BankEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_lapsed_consent_refuses_a_manual_sync_and_needs_attention_at_once()
+    {
+        var api = await factory.OwnerAsync();
+        var id = await LinkAsync(api, "Demo lapsed");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IIntegrationsDb>();
+            var yesterday = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
+            await db.BankConnections.Where(c => c.Id == id).ExecuteUpdateAsync(s =>
+                s.SetProperty(c => c.ConsentExpiresOn, yesterday));
+        }
+
+        var sync = await api.PostAsync($"/api/banks/connections/{id}/sync", new { });
+
+        sync.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var after = Connection(await api.Http.GetStringAsync("/api/banks/connections"), id);
+        after.GetProperty("status").GetString().ShouldBe("NeedsAttention");
+        after.GetProperty("lastSync").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Mapping_an_account_again_takes_its_inbox_items_along()
+    {
+        var api = await factory.OwnerAsync();
+        var id = await LinkAsync(api, "Demo map again");
+        var link = Account(await api.Http.GetStringAsync("/api/banks/connections"), id, "Poupança Demo")
+            .GetProperty("id").GetGuid();
+        var old = await api.CreateAsync("/api/accounts",
+            new { name = "Demo map again old", kind = "Bank", currency = "EUR", openingBalance = 0m });
+        var target = await api.CreateAsync("/api/accounts",
+            new { name = "Demo map again new", kind = "Bank", currency = "EUR", openingBalance = 0m });
+        await ApiClient.EnsureAsync(await api.PutAsync($"/api/banks/accounts/{link}", new { appAccountId = old }));
+        var before = await WaitForMovementsAsync(old);
+        before.ShouldBeGreaterThan(0);
+        await ApiClient.EnsureAsync(await api.PostAsync($"/api/accounts/{old}/archive", new { }));
+
+        await ApiClient.EnsureAsync(await api.PutAsync($"/api/banks/accounts/{link}", new { appAccountId = target }));
+
+        (await api.GetJsonAsync($"/api/inbox?accountId={old}")).GetArrayLength().ShouldBe(0);
+        (await WaitForMovementsAsync(target)).ShouldBe(before);
+    }
+
+    [Fact]
     public async Task Removing_a_connection_keeps_confirmed_transactions()
     {
         var api = await factory.OwnerAsync();

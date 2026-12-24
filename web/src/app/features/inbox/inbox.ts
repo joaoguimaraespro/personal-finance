@@ -3,11 +3,12 @@ import { RouterLink } from '@angular/router';
 import { NgIcon } from '@ng-icons/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmInputImports } from '@spartan-ng/helm/input';
 import { Observable, firstValueFrom } from 'rxjs';
 import { Api } from '../../core/api';
 import { DataEvents } from '../../core/data-events';
 import { DayPipe, MoneyPipe } from '../../core/format';
-import { InboxItem, InboxList, SuggestionSource } from '../../core/models';
+import { InboxConfirmRequest, InboxItem, InboxList, SuggestionSource } from '../../core/models';
 import { Prefs } from '../../core/prefs';
 import { liveResource } from '../../core/resource';
 import { Toasts } from '../../core/toast';
@@ -15,6 +16,7 @@ import { categoryLabel } from '../../shared/category-label';
 import { EmptyStateComponent } from '../../shared/empty-state';
 import { APP_ICONS, PAGE_ICONS } from '../../shared/icons';
 import { PageHeaderComponent } from '../../shared/page-header';
+import { parseDecimal } from '../../shared/parse-amount';
 import { SelectComponent, SelectOption } from '../../shared/select';
 import { StatusBadgeComponent, StatusTone } from '../../shared/status-badge';
 
@@ -23,6 +25,8 @@ const SOURCE_BADGES: Record<SuggestionSource, { tone: StatusTone; icon: string }
   Ai: { tone: 'info', icon: 'lucideSparkles' },
   None: { tone: 'neutral', icon: 'lucideCircleHelp' },
 };
+
+const BASE_CURRENCY = 'EUR';
 
 /** Types that need a category before they can be confirmed. */
 const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
@@ -39,6 +43,7 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
     StatusBadgeComponent,
     SelectComponent,
     HlmButtonImports,
+    HlmInputImports,
     NgIcon,
     RouterLink,
     TranslatePipe,
@@ -191,6 +196,20 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                       (valueChange)="pick(m, $event)"
                     />
                   }
+                  @if (needsRate(m)) {
+                    <label class="text-muted-foreground text-xs" [for]="'inbox-fx-' + m.id">{{
+                      'tx.fxRate' | translate: { currency: m.currency }
+                    }}</label>
+                    <input
+                      [id]="'inbox-fx-' + m.id"
+                      hlmInput
+                      class="num h-8 w-28"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      [value]="rates()[m.id] ?? ''"
+                      (input)="setRate(m, $any($event.target).value)"
+                    />
+                  }
                   <app-status-badge
                     [tone]="sourceBadges[m.suggestionSource].tone"
                     [icon]="sourceBadges[m.suggestionSource].icon"
@@ -279,6 +298,8 @@ export class InboxComponent {
   protected readonly busy = signal(false);
   /** Categories the owner picked inline, by item id, before confirming. */
   private readonly picked = signal<Record<string, string>>({});
+  /** Exchange rates to the base currency as typed, by item id. */
+  protected readonly rates = signal<Record<string, string>>({});
 
   protected readonly inbox = liveResource({
     params: () => ({ list: this.list(), version: this.events.version() }),
@@ -307,7 +328,21 @@ export class InboxComponent {
   }
 
   protected canConfirm(m: InboxItem): boolean {
-    return !this.needsCategory(m) || this.categoryOf(m) !== '';
+    const hasCategory = !this.needsCategory(m) || this.categoryOf(m) !== '';
+    return hasCategory && (!this.needsRate(m) || this.rateOf(m) !== null);
+  }
+
+  protected needsRate(m: InboxItem): boolean {
+    return m.currency !== BASE_CURRENCY;
+  }
+
+  private rateOf(m: InboxItem): number | null {
+    const rate = parseDecimal(this.rates()[m.id] ?? '');
+    return rate !== null && rate > 0 ? rate : null;
+  }
+
+  protected setRate(m: InboxItem, text: string) {
+    this.rates.update((r) => ({ ...r, [m.id]: text }));
   }
 
   protected pick(m: InboxItem, categoryId: string) {
@@ -316,7 +351,10 @@ export class InboxComponent {
 
   protected confirm(m: InboxItem) {
     const chosen = this.picked()[m.id];
-    const body = chosen && chosen !== m.suggestedCategoryId ? { categoryId: chosen } : {};
+    const body: InboxConfirmRequest = {
+      ...(chosen && chosen !== m.suggestedCategoryId ? { categoryId: chosen } : {}),
+      ...(this.needsRate(m) ? { fxRate: this.rateOf(m) } : {}),
+    };
     void this.run(this.api.confirmInboxItem(m.id, body), 'confirmed');
   }
 

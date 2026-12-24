@@ -732,8 +732,9 @@ export class BankSectionComponent {
     if (d.mode === 'new') this.accountsVersion.update((v) => v + 1);
   }
 
-  protected sync(c: BankConnection) {
-    void this.run(this.api.syncBankConnection(c.id), 'banks.syncStarted');
+  protected async sync(c: BankConnection) {
+    const started = await this.run(this.api.syncBankConnection(c.id), 'banks.syncStarted');
+    if (!started) this.refresh.update((v) => v + 1);
   }
 
   protected async renew(c: BankConnection) {

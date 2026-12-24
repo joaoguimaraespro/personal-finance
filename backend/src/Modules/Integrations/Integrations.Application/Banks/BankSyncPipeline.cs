@@ -54,7 +54,9 @@ public sealed class BankSyncPipeline(
         {
             var provider = await providers.CreateAsync(connection.Provider, ct);
             var sessionId = connection.SessionId(credentials);
-            var own = OwnAccounts(links);
+            var elsewhere = await db.BankAccounts.AsNoTracking().Where(a => a.ConnectionId != connectionId)
+                .ToListAsync(ct);
+            var own = OwnAccounts(links, elsewhere);
             foreach (var link in ToSync(links))
             {
                 var from = ReadFrom(link.SyncFrom, link.LastBookedOn, connection.LastSuccessfulSyncUtc);
@@ -105,6 +107,22 @@ public sealed class BankSyncPipeline(
 
     public static IReadOnlyList<BankAccountLink> ToSync(IEnumerable<BankAccountLink> links) =>
         links.Where(l => l.IsMapped).ToList();
+
+    /// <summary>
+    /// The owner's mapped accounts by IBAN suffix across all banks; the connection's own <paramref name="links"/> win
+    /// when an account <paramref name="elsewhere"/> ends in the same characters.
+    /// </summary>
+    public static IReadOnlyDictionary<string, Guid> OwnAccounts(IEnumerable<BankAccountLink> links,
+        IEnumerable<BankAccountLink> elsewhere)
+    {
+        var own = new Dictionary<string, Guid>(OwnAccounts(elsewhere), StringComparer.Ordinal);
+        foreach (var (suffix, account) in OwnAccounts(links))
+        {
+            own[suffix] = account;
+        }
+
+        return own;
+    }
 
     public static IReadOnlyDictionary<string, Guid> OwnAccounts(IEnumerable<BankAccountLink> links)
     {

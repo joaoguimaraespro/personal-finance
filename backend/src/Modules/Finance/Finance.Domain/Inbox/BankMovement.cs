@@ -159,6 +159,9 @@ public sealed class BankMovement : Entity, IAuditable
         SuggestionSource = suggestion.Source;
     }
 
+    /// <summary>Its bank account is now mapped to another app account; a decision already taken stays.</summary>
+    public void MoveTo(Guid accountId) => AccountId = accountId;
+
     public void FlagDuplicates(IReadOnlyList<Guid> candidates) => DuplicateCandidates = [.. candidates];
 
     /// <summary>The owner accepted it: <paramref name="transactionId"/> is the ledger transaction created for it.</summary>

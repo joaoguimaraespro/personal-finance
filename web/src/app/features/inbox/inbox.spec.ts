@@ -201,6 +201,31 @@ describe('InboxComponent', () => {
     expect(button(row('m-rule'), 'inbox.confirm').disabled).toBe(false);
   });
 
+  it('asks for the exchange rate of a foreign-currency item and sends it', async () => {
+    await open([item('m-usd', { amount: 10, currency: 'USD' }), waiting[0]]);
+    const rate = row('m-usd')?.querySelector<HTMLInputElement>('#inbox-fx-m-usd');
+    if (!rate) throw new Error('No exchange rate input');
+    const type = async (value: string) => {
+      rate.value = value;
+      rate.dispatchEvent(new Event('input'));
+      await settle();
+    };
+
+    expect(row('m-rule')?.querySelector('input')).toBeNull();
+    expect(button(row('m-usd'), 'inbox.confirm').disabled).toBe(true);
+    await type('0');
+    expect(button(row('m-usd'), 'inbox.confirm').disabled).toBe(true);
+
+    await type('0,91234');
+    button(row('m-usd'), 'inbox.confirm').click();
+    await settle();
+
+    const req = http.expectOne('/api/inbox/m-usd/confirm');
+    expect(req.request.body).toEqual({ fxRate: 0.91234 });
+    req.flush({ transactionId: 't-new' });
+    await respondList('New', [waiting[0]]);
+  });
+
   it('confirms all suggested items at once', async () => {
     await open();
 

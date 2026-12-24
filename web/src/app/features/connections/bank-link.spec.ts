@@ -352,6 +352,19 @@ describe('Bank link', () => {
       await respondConnections([connection('bc-1')]);
     });
 
+    it('shows the new status when a sync is refused', async () => {
+      await open();
+
+      button(card('bc-1')!, 'banks.syncNow').click();
+      await settle(fixture);
+      http
+        .expectOne('/api/banks/connections/bc-1/sync')
+        .flush({ title: 'BankConnection.NotActive' }, { status: 409, statusText: 'Conflict' });
+      await respondConnections([connection('bc-1', { status: 'NeedsAttention' })]);
+
+      expect(card('bc-1')?.textContent).toContain('banks.status.NeedsAttention');
+    });
+
     it('pauses and resumes a connection', async () => {
       await open();
 

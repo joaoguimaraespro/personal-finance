@@ -39,6 +39,9 @@ public sealed class BankSyncPipelineTests
 
         public Task<Result<IReadOnlyList<InboxAdmission>>> PreviewAsync(InboxBatch batch, CancellationToken ct) =>
             throw new NotSupportedException("A sync adds its movements without a preview.");
+
+        public Task MoveAsync(Guid fromAccountId, Guid toAccountId, CancellationToken ct) =>
+            throw new NotSupportedException("A sync never moves movements to another account.");
     }
 
     private sealed class ReversibleProtector : ICredentialProtector
@@ -148,6 +151,21 @@ public sealed class BankSyncPipelineTests
         link.MaskedIban.ShouldBe("1234");
         link.AppAccountId.ShouldBeNull();
         link.LastBookedOn.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Accounts_linked_at_another_bank_are_own_accounts_too()
+    {
+        var (current, _) = await DemoLinksAsync(Guid.NewGuid());
+        var (sameSuffix, savings) = await DemoLinksAsync(Guid.NewGuid());
+        current.MapTo(CurrentAccount, current.SyncFrom);
+        sameSuffix.MapTo(Guid.NewGuid(), sameSuffix.SyncFrom);
+        savings.MapTo(SavingsAccount, savings.SyncFrom);
+
+        var own = BankSyncPipeline.OwnAccounts([current], [sameSuffix, savings]);
+
+        own.ShouldBe(new Dictionary<string, Guid> { ["0101"] = CurrentAccount, ["0202"] = SavingsAccount },
+            ignoreOrder: true);
     }
 
     [Fact]

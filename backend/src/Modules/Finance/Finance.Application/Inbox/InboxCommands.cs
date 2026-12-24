@@ -61,6 +61,7 @@ public static class InboxCommands
 
         var now = clock.GetUtcNow();
         movement.Confirm(created.Value.Id, now);
+        await LinkOtherLegAsync(db, movement, created.Value, now, ct);
         await LearnAsync(db, movement, created.Value, now, ct);
         await db.SaveChangesAsync(ct);
         return created.Value;
@@ -89,7 +90,7 @@ public static class InboxCommands
             }
         }
 
-        return new ConfirmAllResult(confirmed, open.Count - confirmed);
+        return new ConfirmAllResult(confirmed, open.Count(m => m.State == BankMovementState.New));
     }
 
     /// <summary>The movement is already in the ledger as <paramref name="transactionId"/>: record it, create nothing.</summary>
@@ -116,7 +117,8 @@ public static class InboxCommands
             return InboxErrors.TransactionOnAnotherAccount;
         }
 
-        if (await db.BankMovements.AnyAsync(m => m.TransactionId == transactionId, ct))
+        var other = OtherAccount(movement.AccountId, transaction.AccountId, transaction.CounterAccountId);
+        if (await db.BankMovements.AnyAsync(m => m.TransactionId == transactionId && m.AccountId != other, ct))
         {
             return InboxErrors.TransactionAlreadyLinked;
         }
@@ -185,6 +187,23 @@ public static class InboxCommands
                 null),
         _ => null,
     };
+
+    /// <summary>A transfer is one transaction: its other side, when it waits in the inbox, is linked to it.</summary>
+    private static async Task LinkOtherLegAsync(IFinanceDb db, BankMovement movement, Transaction transaction,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        if (transaction.Type != TransactionType.Transfer ||
+            OtherAccount(movement.AccountId, transaction.AccountId, transaction.CounterAccountId) is not { } other)
+        {
+            return;
+        }
+
+        var waiting = await TransferLegs.WaitingAsync(db, [other], movement.BookedOn, movement.BookedOn, ct);
+        TransferLegs.Find(movement, other, waiting)?.Link(transaction.Id, automatically: true, now);
+    }
+
+    private static Guid? OtherAccount(Guid accountId, Guid transactionAccountId, Guid? counterAccountId) =>
+        transactionAccountId == accountId ? counterAccountId : transactionAccountId;
 
     private static async Task LearnAsync(IFinanceDb db, BankMovement movement, Transaction transaction,
         DateTimeOffset now, CancellationToken ct)

@@ -45,4 +45,11 @@ public interface IBankInbox
 
     /// <summary>What <see cref="AddAsync"/> would do with each movement, in batch order. Stores nothing.</summary>
     Task<Result<IReadOnlyList<InboxAdmission>>> PreviewAsync(InboxBatch batch, CancellationToken ct);
+
+    /// <summary>
+    /// The bank account behind <paramref name="fromAccountId"/> now belongs to <paramref name="toAccountId"/>: its
+    /// movements follow, in whatever state, so waiting items can be confirmed there and decided ones never return.
+    /// Transactions stay where they were booked.
+    /// </summary>
+    Task MoveAsync(Guid fromAccountId, Guid toAccountId, CancellationToken ct);
 }
