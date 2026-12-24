@@ -57,3 +57,7 @@ synthetic data and the demo providers (constitution V). Each line names its file
 - Statement parsers for Santander Totta, Millennium BCP and CGD, once João describes each export (file type, encoding,
   separator, header lines, column names, date and decimal formats, debit/credit or signed amount). Each becomes its own
   task with a synthetic fixture of the real layout (FR-021).
+
+## Inspection follow-up
+
+- [ ] T028 [UI] Inbox item explains a learned suggestion (spec US2 scenario 1, found by the final inspection): when `suggestionSource` is `Rule`, the item shows the reason next to the badge, "You filed this merchant as {category}" / "Arquivou este comerciante como {category}" (a tooltip alone is not enough: visible text, also read by screen readers). Strings in `web/public/i18n/en.json` and `web/public/i18n/pt-PT.json`; component `web/src/app/features/inbox/inbox.ts`. Test first in `web/src/app/features/inbox/inbox.spec.ts`: a Rule-suggested item shows the sentence with the category name; an Ai or None item does not. Screenshot at 1440 light and dark of an inbox item with a learned suggestion.
