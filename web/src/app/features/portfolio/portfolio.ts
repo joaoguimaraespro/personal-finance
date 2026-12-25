@@ -765,8 +765,9 @@ type RecentIncome = DividendSummary['items'][number] & { month: boolean; count: 
                     @if (m.payers.length) {
                       <p class="text-muted-foreground mt-0.5 text-xs">
                         @for (p of m.payers; track p.symbol; let last = $last) {
-                          {{ p.symbol }} <span class="num">{{ p.value | money }}</span
-                          >{{ last ? '' : ' · ' }}
+                          {{ p.symbol }} <span class="num">{{ p.value | money }}</span>{{
+                            last ? '' : ' · '
+                          }}
                         }
                       </p>
                     }
