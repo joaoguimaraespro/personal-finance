@@ -359,7 +359,11 @@
   "shareCustom": "Valores",
   "yourPart": "A tua parte: {{amount}}",
   "eachPart": "{{amount}} cada",
-  "sharedWith": "Partilhada com {{names}}"
+  "sharedWith": "Partilhada com {{names}}",
+  "shareName": "Outra pessoa",
+  "shareNamePlaceholder": "Escreve um nome",
+  "shareAdd": "Adicionar",
+  "shareOneOff": "Um nome novo fica só para esta despesa: sai das Partilhas quando te pagar."
  },
  "recurring": {
   "yearlyOn": "Primeira vez (depois, todos os anos neste dia)",
@@ -1409,6 +1413,10 @@
  },
  "sharing": {
   "subtitle": "Despesas que divides com amigos ou colegas de casa: quem deve o quê, e desde quando.",
+  "oneOff": "Pontual",
+  "oneOffHint": "Sai desta lista quando ficar tudo pago.",
+  "keep": "Manter",
+  "kept": "{{name}} fica nas Partilhas",
   "addPerson": "Adicionar pessoa",
   "namePlaceholder": "ex.: Ana",
   "owedToYou": "Devem-te",

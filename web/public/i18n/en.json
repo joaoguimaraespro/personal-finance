@@ -359,7 +359,11 @@
   "shareCustom": "Amounts",
   "yourPart": "Your part: {{amount}}",
   "eachPart": "{{amount}} each",
-  "sharedWith": "Shared with {{names}}"
+  "sharedWith": "Shared with {{names}}",
+  "shareName": "Someone else",
+  "shareNamePlaceholder": "Type a name",
+  "shareAdd": "Add",
+  "shareOneOff": "A new name is added just for this: they leave Sharing once they have paid you back."
  },
  "recurring": {
   "yearlyOn": "First time (then every year on this day)",
@@ -1409,6 +1413,10 @@
  },
  "sharing": {
   "subtitle": "Costs you share with friends or flatmates: who owes what, and since when.",
+  "oneOff": "One-off",
+  "oneOffHint": "Leaves this list once settled.",
+  "keep": "Keep",
+  "kept": "{{name}} stays in Sharing",
   "addPerson": "Add person",
   "namePlaceholder": "e.g. Ana",
   "owedToYou": "Owed to you",

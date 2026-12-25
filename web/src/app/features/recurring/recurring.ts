@@ -41,7 +41,7 @@ import {
   startSplit,
   toSplitRequests,
 } from '../../shared/split-lines';
-import { equalShares, shareError } from '../../shared/share-lines';
+import { equalShares, lastingPeople, shareError } from '../../shared/share-lines';
 
 interface Form {
   name: string;
@@ -405,7 +405,7 @@ interface Form {
           <div class="col-span-2 rounded-lg border p-3">
             <p class="label">{{ 'tx.share' | translate }}</p>
             <div class="flex flex-wrap gap-1.5">
-              @for (p of people(); track p.id) {
+              @for (p of sharers(); track p.id) {
                 <button
                   type="button"
                   class="chip"
@@ -579,6 +579,7 @@ export class RecurringComponent {
   );
   private readonly sharing = liveResource({ stream: () => this.api.sharing() });
   protected readonly people = computed(() => this.sharing.value()?.people ?? []);
+  protected readonly sharers = computed(() => lastingPeople(this.people()));
   protected readonly selectedPeople = computed(() =>
     this.people().filter((p) => this.form().sharePeople.includes(p.id)),
   );
@@ -587,7 +588,7 @@ export class RecurringComponent {
       this.form().type === 'Expense' &&
       !this.form().splits &&
       !this.form().paidBy &&
-      this.people().length > 0,
+      this.sharers().length > 0,
   );
   protected readonly personOptions = computed(() =>
     this.people().map((p) => ({ value: p.id, label: p.name })),

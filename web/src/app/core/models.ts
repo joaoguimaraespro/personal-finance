@@ -218,10 +218,9 @@ export interface TransactionShare {
   amount: number;
 }
 
-export interface ShareRequest {
-  personId: string;
-  amount: number;
-}
+/** A part of an expense, for someone who exists or for someone new, by name. */
+export type ShareRequest =
+  { personId: string; amount: number } | { newPersonName: string; amount: number };
 
 /** A person's part of an expense and what is still to be paid of it. */
 export interface OpenShare {
@@ -257,6 +256,8 @@ export interface SharedPerson {
   /** What was owed before the app (+ they owed the owner, − the owner owed them). */
   openingBalance?: number;
   openingBalanceOn?: string | null;
+  /** Added while sharing one expense: archived by itself once settled, unless the owner keeps them. */
+  isTemporary: boolean;
 }
 
 export interface SharingOverview {
