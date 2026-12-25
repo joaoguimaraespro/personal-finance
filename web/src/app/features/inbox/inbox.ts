@@ -131,8 +131,9 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                 [class]="m.direction === 'In' ? 'text-emerald-700 dark:text-emerald-300' : ''"
               >
                 <span class="sr-only">{{ 'inbox.direction.' + m.direction | translate }}</span>
-                <span aria-hidden="true">{{ m.direction === 'In' ? '+' : '−' }}</span
-                >{{ m.amount | money: m.currency }}
+                <span aria-hidden="true">{{ m.direction === 'In' ? '+' : '−' }}</span>{{
+                  m.amount | money: m.currency
+                }}
               </span>
             </div>
 

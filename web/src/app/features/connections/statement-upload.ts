@@ -160,8 +160,9 @@ const ERROR_KEYS: Record<string, string> = {
                       <span class="sr-only">{{
                         'inbox.direction.' + r.direction | translate
                       }}</span>
-                      <span aria-hidden="true">{{ r.direction === 'In' ? '+' : '−' }}</span
-                      >{{ r.amount | money: r.currency }}
+                      <span aria-hidden="true">{{ r.direction === 'In' ? '+' : '−' }}</span>{{
+                        r.amount | money: r.currency
+                      }}
                     </span>
                   </li>
                 }
