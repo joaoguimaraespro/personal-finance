@@ -1,4 +1,12 @@
-import { APIRequestContext, BrowserContext, Locator, Page, expect, test } from '@playwright/test';
+import {
+  APIRequestContext,
+  APIResponse,
+  BrowserContext,
+  Locator,
+  Page,
+  expect,
+  test,
+} from '@playwright/test';
 
 const STATEMENT = '../backend/tests/Integrations.Tests/Fixtures/statements/demo-revolut.csv';
 const GROCERIES = 'COMPRA 4521 SUPERMERCADO EXEMPLO';
@@ -16,8 +24,20 @@ interface Connection {
   lastSync: string | null;
 }
 
+/**
+ * The API allows 600 requests a minute per IP, and this test runs in the same minute as the journey, all through
+ * one proxy IP. On a 429, wait for the window to reset and send the request again; the checks stay the same.
+ */
+async function withinRateLimit(send: () => Promise<APIResponse>): Promise<APIResponse> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await send();
+    if (res.status() !== 429 || attempt === 2) return res;
+    await new Promise((resolve) => setTimeout(resolve, 31_000));
+  }
+}
+
 async function get<T>(request: APIRequestContext, url: string): Promise<T> {
-  const res = await request.get(url);
+  const res = await withinRateLimit(() => request.get(url));
   expect(res.ok(), `${url}: ${res.status()}`).toBe(true);
   return res.json();
 }
@@ -29,7 +49,9 @@ async function post<T>(
   data: unknown,
 ): Promise<T> {
   const xsrf = (await context.cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value ?? '';
-  const res = await request.post(url, { data, headers: { 'X-XSRF-TOKEN': xsrf } });
+  const res = await withinRateLimit(() =>
+    request.post(url, { data, headers: { 'X-XSRF-TOKEN': xsrf } }),
+  );
   expect(res.ok(), `${url}: ${res.status()}`).toBe(true);
   return res.json();
 }
@@ -77,7 +99,7 @@ test('bank movements wait in the inbox until the owner decides, and never count 
   page,
   context,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const inboxItems = page.locator('li[data-item]');
   const ledger = (query = '') =>
     get<LedgerPage>(page.request, `/api/transactions?pageSize=50${query}`);
