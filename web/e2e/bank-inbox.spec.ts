@@ -88,6 +88,23 @@ test('bank movements wait in the inbox until the owner decides, and never count 
       (c) => c.displayName === 'Banco Demo',
     )?.lastSync ?? null;
 
+  // Against the production stack the API is told it sits behind HTTPS (E2E_FORWARDED_HTTPS), so the bank sends
+  // the browser back to https:// on the plain-HTTP port. Do what the HTTPS terminator would: serve the origin.
+  if (process.env['E2E_FORWARDED_HTTPS']) {
+    const origin = new URL(test.info().project.use.baseURL ?? '');
+    await page.route(`https://${origin.host}/**`, (route) =>
+      route.fulfill({
+        status: 302,
+        headers: {
+          location: route
+            .request()
+            .url()
+            .replace(/^https:/, 'http:'),
+        },
+      }),
+    );
+  }
+
   await page.goto('/connections');
   await expect(page.getByRole('heading', { name: 'Banks', exact: true })).toBeVisible();
   const ledgerBefore = (await ledger()).total;
