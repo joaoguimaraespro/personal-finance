@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY backend/global.json backend/Directory.Build.props backend/Directory.Packages.props .editorconfig ./
 COPY backend/src/SharedKernel/ src/SharedKernel/
