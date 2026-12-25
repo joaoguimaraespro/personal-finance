@@ -221,14 +221,49 @@ public sealed class BankSyncScheduleTests
     }
 
     [Fact]
-    public void Paused_and_pending_connections_stay_quiet()
+    public void Pending_connections_stay_quiet()
     {
-        var paused = Active(Today.AddDays(3));
-        paused.Pause();
         var pending = BankConnection.Create(BankProviderKind.Demo, "Banco Demo", "PT", "Demo pending");
 
-        BankConnectionNotificationSource.Describe(paused, null, Today).ShouldBeEmpty();
         BankConnectionNotificationSource.Describe(pending, null, Today).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(14)]
+    public void A_paused_connection_whose_consent_is_expiring_gives_only_the_reminder(int daysLeft)
+    {
+        var paused = Active(Today.AddDays(daysLeft));
+        paused.TemporaryFailure("The bank could not be reached; the next sync tries again.");
+        paused.Pause();
+
+        var item = BankConnectionNotificationSource.Describe(paused, null, Today).ShouldHaveSingleItem();
+
+        item.Args["reason"].ShouldBe("expiring");
+        item.Severity.ShouldBe(NotificationSeverity.Warning);
+        item.Date.ShouldBe(Today.AddDays(daysLeft));
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(-1)]
+    public void A_paused_connection_with_a_distant_or_expired_consent_stays_quiet(int daysLeft)
+    {
+        var paused = Active(Today.AddDays(daysLeft));
+        paused.Pause();
+
+        BankConnectionNotificationSource.Describe(paused, null, Today).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_revoked_consent_close_to_its_end_gives_no_expiring_reminder()
+    {
+        var revoked = Active(Today.AddDays(10));
+        revoked.NeedsAttention("The bank no longer grants access. Link the bank again.");
+
+        BankConnectionNotificationSource.Describe(revoked, null, Today)
+            .ShouldNotContain(i => Equals(i.Args["reason"], "expiring"));
     }
 
     [Fact]

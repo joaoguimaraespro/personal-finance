@@ -289,6 +289,29 @@ public sealed class BankEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_paused_connection_still_reminds_of_its_expiring_consent()
+    {
+        var api = await factory.OwnerAsync();
+        var id = await LinkAsync(api, "Demo paused expiring");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IIntegrationsDb>();
+            var inTenDays = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(10);
+            await db.BankConnections.Where(c => c.Id == id).ExecuteUpdateAsync(s =>
+                s.SetProperty(c => c.ConsentExpiresOn, inTenDays));
+        }
+
+        await ApiClient.EnsureAsync(await api.Http.PatchAsJsonAsync($"/api/banks/connections/{id}",
+            new { paused = true }, ApiClient.Json));
+
+        var notifications = await api.GetJsonAsync("/api/notifications");
+        var reasons = notifications.GetProperty("items").EnumerateArray()
+            .Where(i => i.GetProperty("id").GetString()!.StartsWith($"bank:{id}:", StringComparison.Ordinal))
+            .Select(i => i.GetProperty("args").GetProperty("reason").GetString());
+        reasons.ShouldBe(["expiring"]);
+    }
+
+    [Fact]
     public async Task Mapping_an_account_again_takes_its_inbox_items_along()
     {
         var api = await factory.OwnerAsync();

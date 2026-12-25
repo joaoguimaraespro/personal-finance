@@ -7,8 +7,8 @@ namespace Integrations.Application.Banks;
 
 /// <summary>
 /// Bank connections that need the owner: a consent that expires within <see cref="ExpiryWarningDays"/> days, has
-/// expired or was revoked, or a last sync that failed. Pending and paused connections stay quiet. Only the stored,
-/// credential-free error message is exposed.
+/// expired or was revoked, or a last sync that failed. A paused connection only gives the expiry reminder, before the
+/// consent ends; a pending one stays quiet. Only the stored, credential-free error message is exposed.
 /// </summary>
 public sealed class BankConnectionNotificationSource(IIntegrationsDb db) : INotificationSource
 {
@@ -18,7 +18,7 @@ public sealed class BankConnectionNotificationSource(IIntegrationsDb db) : INoti
     public async Task<IReadOnlyList<NotificationItem>> GetAsync(DateOnly today, CancellationToken ct)
     {
         var connections = await db.BankConnections.AsNoTracking()
-            .Where(c => c.Status == BankConnectionStatus.Active || c.Status == BankConnectionStatus.NeedsAttention)
+            .Where(c => c.Status != BankConnectionStatus.Pending)
             .OrderBy(c => c.DisplayName)
             .ToListAsync(ct);
         var ids = connections.Select(c => c.Id).ToList();
@@ -36,15 +36,18 @@ public sealed class BankConnectionNotificationSource(IIntegrationsDb db) : INoti
     public static IReadOnlyList<NotificationItem> Describe(BankConnection connection, BankSyncJob? lastJob,
         DateOnly today)
     {
-        if (connection.Status is not (BankConnectionStatus.Active or BankConnectionStatus.NeedsAttention))
+        if (connection.Status == BankConnectionStatus.Pending)
         {
             return [];
         }
 
+        var isPaused = connection.Status == BankConnectionStatus.Paused;
         var expiresOn = connection.ConsentExpiresOn;
         if (BankSyncSchedule.HasExpired(expiresOn, today))
         {
-            return [Item(connection, "expired", NotificationSeverity.Error, expiresOn!.Value, ExpiryKey(expiresOn))];
+            return isPaused
+                ? []
+                : [Item(connection, "expired", NotificationSeverity.Error, expiresOn!.Value, ExpiryKey(expiresOn))];
         }
 
         var happenedOn = HappenedOn(lastJob, today);
@@ -58,7 +61,7 @@ public sealed class BankConnectionNotificationSource(IIntegrationsDb db) : INoti
         }
 
         var items = new List<NotificationItem>();
-        if (connection.LastError is not null || lastJob?.Outcome == SyncOutcome.Failed)
+        if (!isPaused && (connection.LastError is not null || lastJob?.Outcome == SyncOutcome.Failed))
         {
             items.Add(Item(connection, "syncFailed", NotificationSeverity.Warning, happenedOn,
                 NotificationIds.Fingerprint(connection.LastError)));
