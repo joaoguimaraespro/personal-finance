@@ -4,6 +4,7 @@ using Finance.Domain.Budgets;
 using Finance.Domain.Categories;
 using Finance.Domain.Goals;
 using Finance.Domain.Imports;
+using Finance.Domain.Inbox;
 using Finance.Domain.Interest;
 using Finance.Domain.Loans;
 using Finance.Domain.Recurring;
@@ -29,6 +30,9 @@ public interface IFinanceDb
     DbSet<AccountInterestRate> InterestRates { get; }
     DbSet<InterestMonth> InterestMonths { get; }
     DbSet<Loan> Loans { get; }
+    DbSet<BankMovement> BankMovements { get; }
+    DbSet<CategoryRule> CategoryRules { get; }
+    DbSet<InboxSettings> InboxSettings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

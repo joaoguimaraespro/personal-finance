@@ -64,6 +64,7 @@ encrypted backups. Details in [docs/deployment.md](docs/deployment.md) and the
 | **Transactions** | One ledger for income, fixed and variable expenses, transfers, savings and investment contributions, grouped by day. Split a movement over several categories, record refunds, multiple currencies with the EUR amount kept. Every change is audited. |
 | **Quick add** | Press <kbd>N</kbd> anywhere: amount first, recent categories as chips, remembered account, <kbd>Enter</kbd> to save, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to save and add another. |
 | **Accounts** | Banks, savings, cards and brokers grouped by institution; archive one to keep its history, or delete it for good (the app shows first what goes with it). Savings interest (TANB) with daily accrual, restricted-use balances such as meal and benefit cards. |
+| **Bank inbox** | Read-only bank sync through your own Enable Banking application, or a Revolut statement file. New movements wait in an inbox, with a suggested category, until you confirm, link or ignore them; nothing counts before that. [Setup](docs/bank-integrations.md). |
 | **Budgets** | Split income by percentage, fixed amount or "what is left" into expenses, savings and investments, with per-category limits. Changing the split never rewrites past months. The monthly checklist shows what was already set aside — broker deposits included — and records the rest in one click. |
 | **Recurring** | Salary, rent and subscriptions every N days, monthly or yearly on a date. They are proposals: nothing is booked until you confirm, edit or skip; bills that vary are proposed at their recent average. |
 | **Reports** | Month vs previous month, 12-month average and budget; the year at a glance; category breakdown and trends. All figures are calculated on the server with exact decimals. |
@@ -124,7 +125,8 @@ Test suites, conventions and how to propose a change: [CONTRIBUTING.md](CONTRIBU
 - Install: [desktop app](docs/desktop-app.md) · [Windows with Docker](docs/windows.md) ·
   [macOS or Linux with Docker](docs/desktop.md) · [home server](docs/deployment.md) ·
   [disaster recovery](docs/disaster-recovery.md)
-- Use: [broker connections](docs/broker-integrations.md) · [AI access and MCP](docs/ai.md)
+- Use: [broker connections](docs/broker-integrations.md) · [bank connections](docs/bank-integrations.md) ·
+  [AI access and MCP](docs/ai.md)
 - Design: [architecture](docs/architecture.md) · [security](docs/security.md) · [decision records](docs/adr) ·
   [workbook analysis](docs/excel-migration.md)
 - Project: [changelog](CHANGELOG.md) · [contributing](CONTRIBUTING.md) · [support](SUPPORT.md) ·

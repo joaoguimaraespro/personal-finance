@@ -38,6 +38,8 @@ interface NavItem {
   icon: string;
   /** Other routes that highlight this entry. */
   also?: string[];
+  /** Items waiting behind this entry (shown as a count when above zero). */
+  badge?: number;
 }
 
 @Component({
@@ -93,6 +95,13 @@ interface NavItem {
                     <ng-icon [name]="item.icon" class="text-base opacity-80" aria-hidden="true" />{{
                       item.label | translate
                     }}
+                    @if (item.badge) {
+                      <span
+                        class="bg-primary text-primary-foreground num ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold"
+                        [attr.aria-label]="'inbox.waiting' | translate: { count: item.badge }"
+                        >{{ item.badge }}</span
+                      >
+                    }
                   </a>
                 }
               </div>
@@ -338,6 +347,12 @@ export class ShellComponent {
       title: 'nav.money',
       items: [
         { path: '/transactions', label: 'nav.transactions', icon: PAGE_ICONS.transactions },
+        {
+          path: '/inbox',
+          label: 'nav.inbox',
+          icon: PAGE_ICONS.inbox,
+          badge: this.notifications.inboxCount(),
+        },
         { path: '/recurring', label: 'nav.recurring', icon: PAGE_ICONS.recurring },
         { path: '/budgets', label: 'nav.budgets', icon: PAGE_ICONS.budgets },
         { path: '/goals', label: 'nav.goals', icon: PAGE_ICONS.goals },

@@ -163,7 +163,7 @@ internal sealed class BinanceProvider(BinanceClient client, TimeProvider clock)
         var events = new List<(string, CostEvent)>();
         var (fromMs, toMs) = (from.ToUnixTimeMilliseconds(), to.ToUnixTimeMilliseconds());
         // A purchase costs what was paid, fees included: that is the money that left the account.
-        foreach (var p in await PaymentsAsync(ct))
+        foreach (var p in await FiatPaymentHistoryAsync(ct))
         {
             if (p.CreateTime >= fromMs && p.CreateTime < toMs && IsDone(p.Status) && p.ObtainAmount > 0 &&
                 p.CryptoCurrency is { } coin &&
@@ -266,7 +266,7 @@ internal sealed class BinanceProvider(BinanceClient client, TimeProvider clock)
             : [];
 
     /// <summary>Crypto bought with fiat since the account opened (one read per sync, shared with the cash flows).</summary>
-    private async Task<List<BinanceFiatPayment>> PaymentsAsync(CancellationToken ct) =>
+    private async Task<List<BinanceFiatPayment>> FiatPaymentHistoryAsync(CancellationToken ct) =>
         _payments ??= await client.FiatPurchasesAsync(HistoryStart, clock.GetUtcNow(), ct);
 
     /// <summary>Earn rewards between two instants.</summary>
@@ -320,7 +320,7 @@ internal sealed class BinanceProvider(BinanceClient client, TimeProvider clock)
             }
         }
 
-        foreach (var p in (await PaymentsAsync(ct)).Where(p => p.CreateTime >= from.ToUnixTimeMilliseconds()))
+        foreach (var p in (await FiatPaymentHistoryAsync(ct)).Where(p => p.CreateTime >= from.ToUnixTimeMilliseconds()))
         {
             if (IsDone(p.Status) && p.SourceAmount > 0)
             {

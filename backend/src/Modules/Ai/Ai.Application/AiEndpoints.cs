@@ -55,6 +55,7 @@ public static class AiEndpoints
         services.AddSingleton<AiRateLimiter>();
         services.AddSingleton<AiWriteLimiter>();
         services.AddScoped<AssistantService>();
+        services.AddScoped<Finance.Application.Abstractions.ICategorySuggester, Suggestions.AiCategorySuggester>();
         return services;
     }
 

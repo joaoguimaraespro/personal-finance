@@ -23,6 +23,12 @@ public enum DataSource
     /// </summary>
     InterestEstimate = 30,
 
+    /// <summary>A booked bank movement read through the bank link and confirmed by the owner in the inbox.</summary>
+    Bank = 40,
+
+    /// <summary>A movement from an uploaded bank statement file, confirmed by the owner in the inbox.</summary>
+    BankFile = 41,
+
     /// <summary>Fictitious data for demos and screenshots. Only available when explicitly enabled.</summary>
     Demo = 99,
 }

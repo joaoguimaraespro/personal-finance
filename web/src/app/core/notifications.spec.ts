@@ -207,6 +207,23 @@ describe('Notifications', () => {
     expect(service.items().map((i) => i.id)).toEqual(['recurring:a']);
   });
 
+  it('describes a bank connection that needs attention with its reason', () => {
+    const format = (key: string, params?: object) => `${key} ${JSON.stringify(params ?? {})}`;
+    const bank = (reason: string) =>
+      item(`bank:c1:${reason}`, {
+        kind: 'BankAttention',
+        severity: reason === 'expiring' ? 'Warning' : 'Error',
+        link: '/connections',
+        args: { name: 'Banco Demo', bank: 'Banco Demo', reason, error: null, expiresOn: null },
+        actions: [],
+      });
+
+    const [title, detail] = service.describe(bank('expiring'), format);
+    expect(title).toBe('notifications.bank.expiring {"name":"Banco Demo"}');
+    expect(detail).toBe('notifications.bankDetail {}');
+    expect(service.describe(bank('revoked'), format)[0]).toContain('notifications.bank.revoked');
+  });
+
   it('confirms an interest estimate through reconcile', async () => {
     service.start();
     respond([item('interest:m1', { kind: 'InterestToReconcile', actions: ['confirm'] })]);

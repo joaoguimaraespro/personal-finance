@@ -23,9 +23,11 @@ public static class FinanceModule
         services.AddValidatorsFromAssemblyContaining<TransactionRequestValidator>(includeInternalTypes: true);
         services.AddScoped<RecurringProposer>();
         services.AddScoped<InterestAccrualService>();
+        services.AddScoped<Abstractions.IBankInbox, Inbox.BankInbox>();
         services.AddScoped<Abstractions.ActorScope>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, FinanceNotificationSource>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, BrokerMovementNotificationSource>();
+        services.AddScoped<SharedKernel.Notifications.INotificationSource, Inbox.InboxNotificationSource>();
         return services;
     }
 
@@ -42,6 +44,7 @@ public static class FinanceModule
         api.MapLoans();
         api.MapSharing();
         api.MapBrokerMovements();
+        Inbox.InboxEndpoints.MapInbox(api);
         return api;
     }
 }

@@ -4,8 +4,10 @@ import {
   OnDestroy,
   computed,
   inject,
+  input,
   signal,
 } from '@angular/core';
+import { BankSectionComponent } from './bank-link';
 import { liveResource } from '../../core/resource';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -51,6 +53,7 @@ type CredentialField = ProviderInfo['fields'][number];
     BrokerGuideComponent,
     BrokerLogoComponent,
     HlmSkeletonImports,
+    BankSectionComponent,
   ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -330,6 +333,8 @@ type CredentialField = ProviderInfo['fields'][number];
       }
     </div>
 
+    <app-bank-section [mapConnection]="bank()" />
+
     <app-modal
       [open]="!!provider()"
       [title]="provider()?.name ?? ''"
@@ -505,6 +510,8 @@ type CredentialField = ProviderInfo['fields'][number];
   `,
 })
 export class ConnectionsComponent implements OnDestroy {
+  /** Query parameter set by the bank callback page: the connection whose accounts to map next. */
+  readonly bank = input<string>();
   protected readonly icons = PAGE_ICONS;
   protected readonly outcomeIcon: Record<SyncJob['outcome'], string> = {
     Running: 'lucideLoaderCircle',
