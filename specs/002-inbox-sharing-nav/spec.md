@@ -128,7 +128,7 @@ reads Categories, Settings; the active highlight still works on `/connections` a
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: Every item waiting for the owner is reachable from one page, and the badge matches the number listed.
+- **SC-001**: Every item waiting for the owner is reachable from one page, and the badge matches the number due today or before (recurring proposals not yet due are listed under "Coming up" and not counted).
 - **SC-002**: Sharing an expense with someone new takes one form, with no visit to Sharing first.
 - **SC-003**: A one-off person who has paid back is no longer in the Sharing list.
 
