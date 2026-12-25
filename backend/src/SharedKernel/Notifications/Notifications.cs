@@ -44,6 +44,12 @@ public enum NotificationKind
 
     /// <summary>A broker sync found a deposit or withdrawal: which of the owner's accounts did the money come from?</summary>
     BrokerMovement = 12,
+
+    /// <summary>Bank movements wait in the inbox to be confirmed, linked or ignored.</summary>
+    InboxItems = 13,
+
+    /// <summary>A bank connection's consent expires soon, has expired or was revoked, or its last sync failed.</summary>
+    BankAttention = 14,
 }
 
 public enum NotificationSeverity

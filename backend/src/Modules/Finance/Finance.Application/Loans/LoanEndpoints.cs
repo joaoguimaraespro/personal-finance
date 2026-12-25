@@ -24,7 +24,7 @@ public sealed record LoanRateRequest(DateOnly EffectiveFrom, decimal? AnnualRate
 
 public sealed record PrepaymentRequest(DateOnly On, decimal Amount, PrepaymentMode Mode);
 
-public sealed record PaymentAccountRequest(Guid? AccountId);
+public sealed record InstalmentAccountRequest(Guid? AccountId);
 
 /// <summary>Booking an instalment: the day it left the bank, when not its due date.</summary>
 public sealed record BookInstalmentRequest(DateOnly? PaidOn);
@@ -244,7 +244,7 @@ public static class LoanEndpoints
         });
 
         // Instalments paid from this account are proposed for booking from now on (null: stop).
-        group.MapPut("/{accountId:guid}/payment-account", async (Guid accountId, PaymentAccountRequest req,
+        group.MapPut("/{accountId:guid}/payment-account", async (Guid accountId, InstalmentAccountRequest req,
             IFinanceDb db, TimeProvider clock, CancellationToken ct) =>
         {
             var (loan, _) = await FindAsync(db, accountId, ct, tracked: true);
@@ -260,7 +260,7 @@ public static class LoanEndpoints
                 return ResultHttp.Problem(LoanErrors.InvalidPaymentAccount);
             }
 
-            loan.PayFrom(req.AccountId, Today(clock));
+            loan.BookInstalmentsFrom(req.AccountId, Today(clock));
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         });

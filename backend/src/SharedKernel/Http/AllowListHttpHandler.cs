@@ -36,6 +36,9 @@ public sealed record AllowedRequest(HttpMethod Method, string Host, Regex Path)
     public static AllowedRequest Post(string host, string pathPattern) =>
         new(HttpMethod.Post, host, new Regex($"^{pathPattern}$", RegexOptions.Compiled | RegexOptions.CultureInvariant));
 
+    public static AllowedRequest Delete(string host, string pathPattern) =>
+        new(HttpMethod.Delete, host, new Regex($"^{pathPattern}$", RegexOptions.Compiled | RegexOptions.CultureInvariant));
+
     public bool Matches(HttpMethod method, Uri uri) =>
         method == Method && string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase) &&
         Path.IsMatch(uri.AbsolutePath);

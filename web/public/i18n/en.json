@@ -25,7 +25,8 @@
   "main": "Main navigation",
   "general": "General",
   "loans": "Loans",
-  "sharing": "Sharing"
+  "sharing": "Sharing",
+  "inbox": "Inbox"
  },
  "common": {
   "save": "Save",
@@ -170,7 +171,9 @@
   "InteractiveBrokers": "IBKR",
   "Demo": "Demo",
   "InterestEstimate": "Estimated",
-  "Binance": "Binance"
+  "Binance": "Binance",
+  "Bank": "Bank",
+  "BankFile": "Bank statement"
  },
  "audit": {
   "Created": "Created",
@@ -716,7 +719,7 @@
   "receivable": "Owed to you"
  },
  "connections": {
-  "subtitle": "Read-only links to your brokers. They can never trade, transfer or change settings.",
+  "subtitle": "Read-only links to your brokers and banks. They can never trade, transfer or change settings.",
   "readOnly": "read-only",
   "status": {
    "Active": "Active",
@@ -1239,6 +1242,14 @@
   },
   "brokerDetail": "Open Connections to fix it.",
   "brokerExpires": "Credentials expire on {{date}}.",
+  "bank": {
+   "expiring": "{{name}}: bank consent expires soon",
+   "expired": "{{name}}: bank consent expired",
+   "revoked": "{{name}} needs attention",
+   "syncFailed": "{{name}}: last bank sync failed"
+  },
+  "bankDetail": "Open Connections to renew or fix it.",
+  "bankExpires": "Bank consent expires on {{date}}. Renew it to keep syncing.",
   "budgetOver": "{{category}} is over budget",
   "budgetNear": "{{category}} is close to its limit",
   "budgetDetail": "{{spent}} spent of {{budget}} this month",
@@ -1264,7 +1275,9 @@
   "brokerDeposit": "Deposit to {{broker}}",
   "brokerWithdrawal": "Withdrawal from {{broker}}",
   "brokerDepositDetail": "Which account did the money come from?",
-  "brokerWithdrawalDetail": "Which account did the money go to?"
+  "brokerWithdrawalDetail": "Which account did the money go to?",
+  "inboxItems": "{{count}} bank movements to review",
+  "inboxDetail": "Confirm, link or ignore them in the inbox."
  },
  "split": {
   "action": "Split by category",
@@ -1498,5 +1511,223 @@
   "investHint": "Counts as invested in {{broker}}'s bucket right away. If the money is waiting at the broker, pick Transfer.",
   "transferInHint": "Stays as cash at {{broker}}: it counts as invested when synced buys spend it.",
   "transferOutHint": "Money that left {{broker}} for an account of yours (the bank, the card's account). What is invested does not change."
+ },
+ "inbox": {
+  "subtitle": "Movements read from your banks wait here. Nothing counts in reports, budgets or balances until you confirm it.",
+  "confirmAll": "Confirm all suggested",
+  "tabs": {
+   "New": "To review",
+   "Ignored": "Ignored",
+   "AutoLinked": "Linked automatically"
+  },
+  "loadError": "The inbox could not be loaded.",
+  "retry": "Try again",
+  "loading": "Loading the inbox…",
+  "empty": {
+   "New": "Nothing to review",
+   "Ignored": "No ignored movements",
+   "AutoLinked": "No automatic links"
+  },
+  "emptyHint": {
+   "New": "New movements from your linked banks appear here after each sync.",
+   "Ignored": "Movements you ignore stay here, out of your figures, until you restore them.",
+   "AutoLinked": "Movements that matched exactly one transaction you had already entered are linked here without entering the inbox."
+  },
+  "linkBank": "Link a bank",
+  "noDescription": "No description",
+  "direction": {
+   "In": "Money in",
+   "Out": "Money out"
+  },
+  "category": "Category",
+  "pickCategory": "Pick a category",
+  "source": {
+   "Rule": "Learned rule",
+   "Ai": "AI suggestion",
+   "None": "No suggestion"
+  },
+  "learned": "You filed this merchant as {{category}}",
+  "flagged": "Likely already registered",
+  "flaggedHint": "More than one transaction you entered could be this movement. Link it to the right one, or confirm it if it is new.",
+  "linkThis": "Link to this",
+  "ignore": "Ignore",
+  "confirm": "Confirm",
+  "restore": "Restore",
+  "linkedTo": "Linked to",
+  "undoLink": "Undo link",
+  "waiting": "{{count}} movements to review",
+  "done": {
+   "confirmAll": "{{confirmed}} confirmed, {{skipped}} left to review",
+   "confirmed": "Transaction created",
+   "linked": "Linked to the existing transaction",
+   "ignored": "Movement ignored",
+   "restored": "Movement back in the inbox",
+   "unlinked": "Link undone: the movement is back in the inbox"
+  },
+  "rules": "Rules"
+ },
+ "rules": {
+  "title": "Category rules",
+  "subtitle": "Learned from what you confirm: the next movement from each merchant gets the same type and category.",
+  "back": "Back to the inbox",
+  "loadError": "The rules could not be loaded.",
+  "loading": "Loading the rules…",
+  "empty": "No rules yet",
+  "emptyHint": "Confirm a movement in the inbox and its merchant gets a rule here.",
+  "used": "Used",
+  "lastUsed": "last on {{date}}",
+  "type": "Type",
+  "category": "Category",
+  "delete": "Delete rule",
+  "deleteConfirm": "Delete the rule for “{{merchant}}”? Its next movements arrive without a suggestion.",
+  "saved": "Rule saved",
+  "deleted": "Rule deleted",
+  "ai": {
+   "title": "AI suggestions for movements without a rule",
+   "privacy": "Off by default. When on, movements no rule covers are sent to the assistant's AI model to pick one of your own categories. It receives only each movement's description, whether money went out or came in, and your category names: never accounts, IBANs, amounts or dates. It stops when the assistant is turned off in AI access.",
+   "on": "AI suggestions turned on",
+   "off": "AI suggestions turned off"
+  }
+ },
+ "banks": {
+  "title": "Banks",
+  "subtitle": "Read-only links to your bank accounts. New movements wait in the inbox until you confirm them.",
+  "providerKeys": "Provider keys",
+  "providerMissing": "Add the keys of your own Enable Banking application before linking a real bank. The demo bank works without them.",
+  "providerGuide": "Register your own application at Enable Banking (personal use, account information only), then paste its application id and the private key it gave you.",
+  "applicationId": "Application id",
+  "privateKey": "Private key (PEM)",
+  "privateKeyHint": "Paste the whole contents of the .pem file",
+  "keysNote": "The key is stored encrypted and is never shown again, exported or given to AI clients.",
+  "providerSaved": "Provider keys saved",
+  "link": "Link a bank",
+  "chooseBank": "Choose your bank. You sign in at the bank and choose which accounts to share.",
+  "loadingBanks": "Loading banks…",
+  "noInstitutions": "No banks available. Add your provider keys first.",
+  "consentExplained": "You will sign in at {{bank}} and come back here to map the shared accounts. The app can only read balances and movements.",
+  "chooseAnother": "Other bank",
+  "continue": "Continue to the bank",
+  "loading": "Loading bank connections…",
+  "loadError": "The bank connections could not be loaded.",
+  "empty": "No bank linked yet. Link a bank to bring its movements into the inbox.",
+  "status": {
+   "Pending": "Waiting for consent",
+   "Active": "Active",
+   "NeedsAttention": "Needs attention",
+   "Paused": "Paused"
+  },
+  "consentExpires": "Consent expires",
+  "notMapped": "Not mapped",
+  "mapped": "Mapped",
+  "noAccounts": "No accounts shared yet.",
+  "syncNow": "Sync now",
+  "syncStarted": "Sync started; new movements will appear in the inbox.",
+  "map": "Map accounts",
+  "mapTitle": "Map bank accounts",
+  "mapIntro": "Choose the app account each bank account feeds. Its movements go to the inbox, never straight to the ledger.",
+  "mapExisting": "Existing account",
+  "mapNew": "New account",
+  "appAccount": "App account",
+  "pickAccount": "Choose an account",
+  "accountType": "Account type",
+  "syncFrom": "Read movements from",
+  "syncFromHint": "Movements you already typed by hand are linked automatically, so only the missing ones reach the inbox.",
+  "saveMapping": "Save and sync",
+  "mappingSaved": "Account mapped; the first sync has started.",
+  "changeMapping": "Change",
+  "renew": "Renew consent",
+  "pause": "Pause syncing",
+  "resume": "Resume syncing",
+  "paused": "Syncing paused",
+  "resumed": "Syncing resumed",
+  "confirmDelete": "Remove {{name}}? Syncing stops and the bank consent is revoked. Confirmed transactions stay in the ledger.",
+  "deleted": "Bank connection removed",
+  "callback": {
+   "working": "Finishing the link with your bank…",
+   "cancelled": "The bank did not grant access. Start linking the bank again from Connections.",
+   "invalidState": "This bank sign-in link is wrong, was already used or has expired. Start linking the bank again.",
+   "back": "Back to connections"
+  },
+  "statement": {
+   "open": "Import statement",
+   "title": "Import a bank statement",
+   "intro": "Works with Revolut's account statement in CSV (Excel) format. Its movements go to the inbox, and the ones you already have are skipped. The file itself is not kept.",
+   "file": "Statement file",
+   "choose": "Choose file",
+   "chooseAnother": "Choose another file",
+   "noFile": "No file chosen",
+   "reading": "Reading the statement…",
+   "summary": "{{new}} new · {{known}} already known",
+   "nothingNew": "Every movement in this file is already in the app. There is nothing to import.",
+   "movements": "Movements in the statement",
+   "moreRows": "and {{n}} more",
+   "import": "Send to inbox",
+   "done": "Statement imported. Added to the inbox: {{added}}.",
+   "doneLinked": "Statement imported. Added to the inbox: {{added}}. Matched to transactions you had already typed: {{linked}}.",
+   "status": {
+    "New": "New",
+    "Known": "Already known",
+    "Pending": "Pending",
+    "Invalid": "Cannot be used"
+   },
+   "errors": {
+    "unsupported": "This file format is not supported yet, so nothing was imported. Choose a Revolut account statement in CSV format.",
+    "unreadable": "This statement could not be read, so nothing was imported. Export it again from the bank and do not edit it.",
+    "file": "Choose a statement file up to 10 MB."
+   }
+  },
+  "guide": {
+   "title": "Set up bank sync",
+   "progress": "{{done}} of {{total}} steps done",
+   "intro": "Bank data comes through Enable Banking, with your own free application. You set it up once; after that you only renew each bank's consent.",
+   "stepsLabel": "Steps to set up bank sync",
+   "done": "Done:",
+   "optional": "optional",
+   "redirectUrl": "Redirect URL of this installation",
+   "copy": "Copy",
+   "links": {
+    "account": "Open Enable Banking",
+    "activate": "Enable Banking questions and answers"
+   },
+   "security": "The app can only read balances and movements: it blocks every other request before it leaves your server. The key and the bank consents are stored encrypted, and are never shown again, exported or given to AI clients.",
+   "steps": {
+    "account": {
+     "title": "Create an Enable Banking account",
+     "body": "Sign up at Enable Banking and open its Control Panel."
+    },
+    "application": {
+     "title": "Create a production application",
+     "body": "In the Control Panel, register an application for the production environment with account information only, no payments. Give it the redirect URL below, exactly as shown."
+    },
+    "privateKey": {
+     "title": "Download the private key",
+     "body": "Keep the .pem file with the application's private key, and note the application id. Do not share the file or send it by email."
+    },
+    "activate": {
+     "title": "Link your own accounts to activate it",
+     "body": "In the Control Panel, link the bank accounts you own. This activates the application in restricted mode: free, for personal use only, and limited to those accounts."
+    },
+    "keys": {
+     "title": "Paste the application id and the key here",
+     "body": "Choose Provider keys above, paste the application id and the whole contents of the .pem file, and save."
+    },
+    "link": {
+     "title": "Link your banks",
+     "body": "Choose Link a bank and sign in at the bank. Do it once for each one: Revolut, Santander Totta, Millennium BCP and Caixa Geral de Depósitos."
+    },
+    "map": {
+     "title": "Map every account",
+     "body": "Choose Map accounts and pick the app account each bank account feeds, or create a new one. The first sync starts right away and its movements wait in the inbox."
+    },
+    "renew": {
+     "title": "Renew the consent every 180 days",
+     "body": "Banks end the consent after 180 days at most. The app reminds you 14 days before; choose Renew consent and sign in at the bank again. Your accounts and movements stay as they are."
+    },
+    "statement": {
+     "title": "Import a Revolut statement when sync is not available",
+     "body": "In Revolut, open the account, ask for its statement in Excel (CSV) format and save the file. Then choose Import statement above. Movements the app already has are skipped."
+    }
+   }
+  }
  }
 }

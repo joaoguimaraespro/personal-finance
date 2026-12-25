@@ -41,10 +41,22 @@ import {
   Goal,
   ImportPreview,
   ImportSummary,
+  BankConnection,
+  BankInstitution,
+  BankProvider,
+  CategoryRule,
+  CategoryRuleRequest,
+  InboxConfirmRequest,
+  InboxItem,
+  InboxList,
+  InboxSettings,
+  MapBankAccountRequest,
   InstrumentProvider,
   InstrumentQuoteResult,
   InstrumentSearchResult,
   MonthlyComparison,
+  StatementImportResult,
+  StatementPreview,
   Overview,
   Page,
   QuickAddDefaults,
@@ -190,6 +202,26 @@ export class Api {
     this.http.get<InstrumentQuoteResult>('/api/instruments/quote', {
       params: isin ? { provider, symbol, date, isin } : { provider, symbol, date },
     });
+
+  // Bank inbox: synced movements wait here until the owner confirms, links or ignores them
+  inbox = (state: InboxList = 'New') =>
+    this.http.get<InboxItem[]>('/api/inbox', { params: { state } });
+  confirmInboxItem = (id: string, body: InboxConfirmRequest = {}) =>
+    this.http.post<{ transactionId: string }>(`/api/inbox/${id}/confirm`, body);
+  /** Confirms every waiting item that has a suggestion and no duplicate flag. */
+  confirmAllInbox = () =>
+    this.http.post<{ confirmed: number; skipped: number }>('/api/inbox/confirm-all', {});
+  linkInboxItem = (id: string, transactionId: string) =>
+    this.http.post<void>(`/api/inbox/${id}/link`, { transactionId });
+  ignoreInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/ignore`, {});
+  restoreInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/restore`, {});
+  unlinkInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/unlink`, {});
+  inboxRules = () => this.http.get<CategoryRule[]>('/api/inbox/rules');
+  updateInboxRule = (id: string, body: CategoryRuleRequest) =>
+    this.http.put<void>(`/api/inbox/rules/${id}`, body);
+  deleteInboxRule = (id: string) => this.http.delete<void>(`/api/inbox/rules/${id}`);
+  inboxSettings = () => this.http.get<InboxSettings>('/api/inbox/settings');
+  updateInboxSettings = (body: InboxSettings) => this.http.put<void>('/api/inbox/settings', body);
 
   // Recurring
   recurring = () => this.http.get<Recurring[]>('/api/recurring');
@@ -361,6 +393,44 @@ export class Api {
     form.append('file', file);
     return this.http.post<SyncJob>(`/api/integrations/connections/${id}/csv`, form);
   }
+
+  // Banks: read-only consent through the provider; movements go to the inbox, never straight to the ledger
+  bankProvider = () => this.http.get<BankProvider>('/api/banks/provider');
+  saveBankProvider = (body: { applicationId: string; privateKeyPem: string }) =>
+    this.http.put<void>('/api/banks/provider', body);
+  bankInstitutions = (country = 'PT') =>
+    this.http.get<BankInstitution[]>('/api/banks/institutions', { params: { country } });
+  startBankConnection = (body: { bank: string; country: string; displayName: string }) =>
+    this.http.post<{ id: string; redirectUrl: string }>('/api/banks/connections', body);
+  completeBankConsent = (body: { code: string; state: string }) =>
+    this.http.post<{ id: string }>('/api/banks/callback', body);
+  bankConnections = () => this.http.get<BankConnection[]>('/api/banks/connections');
+  mapBankAccount = (id: string, body: MapBankAccountRequest) =>
+    this.http.put<void>(`/api/banks/accounts/${id}`, body);
+  syncBankConnection = (id: string) =>
+    this.http.post<void>(`/api/banks/connections/${id}/sync`, {});
+  renewBankConnection = (id: string) =>
+    this.http.post<{ redirectUrl: string }>(`/api/banks/connections/${id}/renew`, {});
+  updateBankConnection = (id: string, body: { displayName?: string; paused?: boolean }) =>
+    this.http.patch<void>(`/api/banks/connections/${id}`, body);
+  deleteBankConnection = (id: string) => this.http.delete<void>(`/api/banks/connections/${id}`);
+  previewStatement = (file: File, appAccountId: string) =>
+    this.http.post<StatementPreview>(
+      '/api/banks/statements/preview',
+      statementForm(file, appAccountId),
+    );
+  importStatement = (file: File, appAccountId: string) =>
+    this.http.post<StatementImportResult>(
+      '/api/banks/statements/import',
+      statementForm(file, appAccountId),
+    );
+}
+
+function statementForm(file: File, appAccountId: string): FormData {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('appAccountId', appAccountId);
+  return form;
 }
 
 export interface PortfolioScope {

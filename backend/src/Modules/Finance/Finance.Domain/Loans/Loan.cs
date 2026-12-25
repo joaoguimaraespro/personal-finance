@@ -142,7 +142,7 @@ public sealed class Loan : Entity, IAuditable
     /// Instalments are paid from <paramref name="accountId"/> from now on: those already due before
     /// <paramref name="today"/> are not proposed (they were paid before the app knew), later ones are. Null stops it.
     /// </summary>
-    public void PayFrom(Guid? accountId, DateOnly today)
+    public void BookInstalmentsFrom(Guid? accountId, DateOnly today)
     {
         if (accountId is not null && PaymentAccountId is null)
         {

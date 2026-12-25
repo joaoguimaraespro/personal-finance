@@ -1024,3 +1024,140 @@ export interface SentCoins {
   averageCost: number;
   lastSentOn: string;
 }
+
+/** Which list of the bank inbox: waiting for a decision, ignored, or linked automatically. */
+export type InboxList = 'New' | 'Ignored' | 'AutoLinked';
+export type MovementDirection = 'In' | 'Out';
+/** Where a suggestion came from: a rule learned from earlier confirmations, the AI, or nothing. */
+export type SuggestionSource = 'Rule' | 'Ai' | 'None';
+
+export interface InboxTransaction {
+  id: string;
+  occurredOn: string;
+  description: string | null;
+  amount: number;
+}
+
+/** A booked bank movement waiting in the inbox; it counts nowhere until confirmed or linked. */
+export interface InboxItem {
+  id: string;
+  accountId: string;
+  accountName: string;
+  bookedOn: string;
+  amount: number;
+  currency: string;
+  direction: MovementDirection;
+  description: string | null;
+  counterparty: string | null;
+  suggestedType: TransactionType;
+  suggestedCategoryId: string | null;
+  suggestedCounterAccountId: string | null;
+  suggestionSource: SuggestionSource;
+  isFlagged: boolean;
+  duplicateCandidates: InboxTransaction[];
+  linkedTransaction: InboxTransaction | null;
+}
+
+export interface InboxConfirmRequest {
+  type?: TransactionType;
+  categoryId?: string | null;
+  nature?: ExpenseNature | null;
+  counterAccountId?: string | null;
+  description?: string | null;
+  fxRate?: number | null;
+}
+
+/** A merchant rule learned from confirmations: later movements from the merchant get its type and category. */
+export interface CategoryRule {
+  id: string;
+  merchantKey: string;
+  type: TransactionType;
+  categoryId: string | null;
+  nature: ExpenseNature | null;
+  counterAccountId: string | null;
+  hits: number;
+  lastUsed: string;
+}
+
+export interface CategoryRuleRequest {
+  type: TransactionType;
+  categoryId: string | null;
+  nature: ExpenseNature | null;
+  counterAccountId: string | null;
+}
+
+/** The owner's inbox preferences. AI category suggestions are off until the owner turns them on. */
+export interface InboxSettings {
+  aiSuggestionsEnabled: boolean;
+}
+
+/** Whether the owner's bank provider application is set up. The key itself is never returned. */
+export interface BankProvider {
+  configured: boolean;
+  applicationId: string | null;
+}
+
+export interface BankInstitution {
+  name: string;
+  country: string;
+  logo: string | null;
+  maxConsentDays: number;
+}
+
+export type BankConnectionStatus = 'Pending' | 'Active' | 'NeedsAttention' | 'Paused';
+
+/** A shared bank account: only the last four characters of its IBAN. */
+export interface BankAccount {
+  id: string;
+  name: string | null;
+  maskedIban: string | null;
+  currency: string;
+  appAccountId: string | null;
+  syncFrom: string;
+  lastBookedOn: string | null;
+}
+
+/** One consent at one bank. Never carries the provider session or keys. */
+export interface BankConnection {
+  id: string;
+  displayName: string;
+  bank: string;
+  country: string;
+  provider: 'Demo' | 'EnableBanking';
+  status: BankConnectionStatus;
+  consentExpiresOn: string | null;
+  lastSync: string | null;
+  lastError: string | null;
+  accounts: BankAccount[];
+}
+
+/** Maps a bank account to an existing app account, or to a new one created from it. */
+export type MapBankAccountRequest = { syncFrom: string | null } & (
+  { appAccountId: string } | { createAccount: { name: string; type: AccountKind } }
+);
+
+/** What the inbox does with one movement of a statement file. */
+export type InboxAdmission = 'New' | 'Known' | 'Pending' | 'Invalid';
+
+export interface StatementRow {
+  bookedOn: string;
+  description: string | null;
+  amount: number;
+  currency: string;
+  direction: 'In' | 'Out';
+  status: InboxAdmission;
+}
+
+export interface StatementPreview {
+  bank: string;
+  rows: StatementRow[];
+  new: number;
+  alreadyKnown: number;
+}
+
+/** `linked` movements matched a transaction typed by hand, so they skip the inbox. */
+export interface StatementImportResult {
+  added: number;
+  linked: number;
+  skipped: number;
+}

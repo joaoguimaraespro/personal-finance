@@ -96,9 +96,11 @@ public sealed class ArchitectureTests
         [
             "Finance.Application:FinanceNotificationSource",
             "Finance.Application:BrokerMovementNotificationSource",
+            "Finance.Application:InboxNotificationSource",
             "Reporting.Application:BudgetNotificationSource",
             "Reporting.Application:AllocationNotificationSource",
             "Integrations.Application:ConnectionNotificationSource",
+            "Integrations.Application:BankConnectionNotificationSource",
             "Ai.Application:AiNotificationSource",
         ], ignoreOrder: true);
 
@@ -129,19 +131,87 @@ public sealed class ArchitectureTests
     /// may exist anywhere in the codebase.
     /// </summary>
     [Fact]
-    public void No_trading_or_money_movement_operations_exist()
+    public void No_trading_or_money_movement_operations_exist() =>
+        MoneyMovementOperations(All.SelectMany(a => a.GetTypes())).ShouldBeEmpty();
+
+    [Fact]
+    public void Money_movement_scan_finds_a_payment_type() =>
+        MoneyMovementOperations([typeof(InitiatePayment)]).ShouldBe([typeof(InitiatePayment).FullName!]);
+
+    [Fact]
+    public void Money_movement_scan_finds_payment_methods() =>
+        MoneyMovementOperations([typeof(ProbeWithPaymentMethods)]).Select(o => o.Split('.')[^1])
+            .ShouldBe(["InitiatePayment", "PaymentStart", "PayNow", "Pay"], ignoreOrder: true);
+
+    [Fact]
+    public void Money_movement_scan_ignores_words_that_only_start_with_a_forbidden_word() =>
+        MoneyMovementOperations([typeof(Payload), typeof(ProbeWithLookalikeMethods)]).ShouldBeEmpty();
+
+    [Fact]
+    public void Money_movement_scan_checks_type_names_only_for_payment_words() =>
+        MoneyMovementOperations([typeof(Trade), typeof(TransferRecord)]).ShouldBeEmpty();
+
+    [Fact]
+    public void Money_movement_scan_passes_the_migrations() =>
+        MoneyMovementOperations(All.SelectMany(a => a.GetTypes())
+                .Where(t => t.Namespace?.EndsWith(".Migrations", StringComparison.Ordinal) == true))
+            .ShouldBeEmpty();
+
+    private static List<string> MoneyMovementOperations(IEnumerable<Type> types)
     {
+        string[] payment = ["Payment", "Pay", "InitiatePayment"];
         string[] forbidden = ["PlaceOrder", "Buy", "Sell", "Withdraw", "Deposit", "CancelOrder", "ModifyOrder",
-            "SubmitOrder", "Trade", "Transfer"];
-        var offenders = All.SelectMany(a => a.GetTypes())
+            "SubmitOrder", "Trade", "Transfer", .. payment];
+        var typeList = types.ToList();
+        var offendingTypes = typeList
+            .Where(t => payment.Any(f => StartsWithWord(t.Name, f)))
+            .Select(t => t.FullName!);
+        var offendingMethods = typeList
             .SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public |
                                           BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-            .Where(m => forbidden.Any(f => m.Name.StartsWith(f, StringComparison.Ordinal) ||
-                                           m.Name.Contains("<" + f, StringComparison.Ordinal)))
-            .Select(m => $"{m.DeclaringType!.FullName}.{m.Name}")
-            .ToList();
+            .Where(m => forbidden.Any(f => StartsWithWord(m.Name, f)))
+            .Select(m => $"{m.DeclaringType!.FullName}.{m.Name}");
+        return [.. offendingTypes, .. offendingMethods];
+    }
 
-        offenders.ShouldBeEmpty();
+    private static bool StartsWithWord(string name, string word) =>
+        Enumerable.Range(0, name.Length)
+            .Where(i => i == 0 || name[i - 1] == '<')
+            .Any(i => string.CompareOrdinal(name, i, word, 0, word.Length) == 0 &&
+                      (i + word.Length == name.Length || !char.IsLower(name[i + word.Length])));
+
+    private sealed class InitiatePayment;
+
+    private sealed class Payload;
+
+    private sealed record Trade(decimal Quantity);
+
+    private sealed record TransferRecord(decimal Amount);
+
+    private sealed class ProbeWithPaymentMethods
+    {
+        public void InitiatePayment() { }
+
+        public void PaymentStart() { }
+
+        public void PayNow() { }
+
+        public void Pay() { }
+
+        public void Read() { }
+    }
+
+    private sealed class ProbeWithLookalikeMethods
+    {
+        public void PayloadSize() { }
+
+        public void Paying() { }
+
+        public void Payee() { }
+
+        public void Buyer() { }
+
+        public void Read() { }
     }
 
     [Fact]
