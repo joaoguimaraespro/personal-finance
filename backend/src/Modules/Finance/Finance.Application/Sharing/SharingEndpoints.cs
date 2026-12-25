@@ -23,9 +23,10 @@ public sealed record PersonMovementDto(Guid TransactionId, DateOnly On, string K
 
 /// <summary>Balance: what the person owes the owner (positive) or the owner owes them (negative).</summary>
 /// <param name="OpeningBalance">What was owed before the app (+ they owed the owner, − the owner owed them).</param>
+/// <param name="IsTemporary">Added while sharing one expense: archived once settled, unless the owner keeps them.</param>
 public sealed record PersonDto(Guid Id, string Name, decimal Balance, DateOnly? OwedSince,
     IReadOnlyList<OpenShareDto> Open, IReadOnlyList<PersonMovementDto> Recent, decimal OpeningBalance = 0,
-    DateOnly? OpeningBalanceOn = null);
+    DateOnly? OpeningBalanceOn = null, bool IsTemporary = false);
 
 public sealed record SharingOverviewDto(decimal OwedToYou, decimal YouOwe, IReadOnlyList<PersonDto> People);
 
@@ -59,6 +60,19 @@ public static class SharingEndpoints
                 InterestAccrualService interest, CancellationToken ct) =>
             (await SettleAsync(db, interest, personId, req, ct))
             .ToHttp(t => Results.Created($"/api/transactions/{t.Id}", new { t.Id })));
+
+        group.MapPost("/{personId:guid}/keep", async (Guid personId, IFinanceDb db, CancellationToken ct) =>
+        {
+            var person = await db.Accounts.FirstOrDefaultAsync(a => a.Id == personId && a.Kind == AccountKind.Person, ct);
+            if (person is null)
+            {
+                return ResultHttp.Problem(SharingErrors.NotAPerson);
+            }
+
+            person.Keep();
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
     }
 
     /// <summary>
@@ -177,7 +191,7 @@ public static class SharingEndpoints
             result.Add(new PersonDto(person.Id, person.Name, balance, balance > 0 ? since : null,
                 open.OrderByDescending(o => o.On).ToList(),
                 movements.Select(m => m.Movement).OrderByDescending(m => m.On).Take(RecentCount).ToList(),
-                person.OpeningBalance, person.OpeningBalanceOn));
+                person.OpeningBalance, person.OpeningBalanceOn, person.IsTemporary));
         }
 
         return new SharingOverviewDto(result.Where(p => p.Balance > 0).Sum(p => p.Balance),
