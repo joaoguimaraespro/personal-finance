@@ -1521,7 +1521,12 @@
   "transferOutHint": "Money that left {{broker}} for an account of yours (the bank, the card's account). What is invested does not change."
  },
  "inbox": {
-  "subtitle": "Movements read from your banks wait here. Nothing counts in reports, budgets or balances until you confirm it.",
+  "sections": {
+   "recurring": "Recurring to confirm",
+   "upcoming": "Coming up",
+   "bank": "Bank movements"
+  },
+  "subtitle": "Everything waiting for your decision, in one place. Bank movements and recurring entries only count once you confirm them.",
   "confirmAll": "Confirm all suggested",
   "tabs": {
    "New": "To review",

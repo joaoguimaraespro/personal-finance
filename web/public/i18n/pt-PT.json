@@ -1521,7 +1521,12 @@
   "transferOutHint": "Dinheiro que saiu da {{broker}} para uma conta tua (o banco, a conta do cartão). Não mexe no que está investido."
  },
  "inbox": {
-  "subtitle": "Os movimentos lidos dos seus bancos esperam aqui. Nada conta nos relatórios, orçamentos ou saldos até os confirmar.",
+  "sections": {
+   "recurring": "Recorrentes por confirmar",
+   "upcoming": "A seguir",
+   "bank": "Movimentos bancários"
+  },
+  "subtitle": "Tudo o que espera pela sua decisão, num só lugar. Os movimentos bancários e os recorrentes só contam depois de os confirmar.",
   "confirmAll": "Confirmar todos os sugeridos",
   "tabs": {
    "New": "Por rever",

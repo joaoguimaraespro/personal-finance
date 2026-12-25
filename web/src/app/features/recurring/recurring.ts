@@ -24,7 +24,7 @@ import { APP_ICONS, PAGE_ICONS } from '../../shared/icons';
 import { PageHeaderComponent } from '../../shared/page-header';
 import { EmptyStateComponent } from '../../shared/empty-state';
 import { StatusBadgeComponent } from '../../shared/status-badge';
-import { InterestPendingComponent } from '../accounts/interest-pending';
+import { InboxInterestComponent } from '../inbox/inbox-interest';
 import {
   maxInterval,
   scheduleBody,
@@ -85,7 +85,7 @@ interface Form {
     DayPipe,
     ModalComponent,
     CategoryLabelPipe,
-    InterestPendingComponent,
+    InboxInterestComponent,
   ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -100,7 +100,7 @@ interface Form {
       </button>
     </app-page-header>
 
-    <app-interest-pending />
+    <app-inbox-interest />
 
     @if ((expected.value() ?? []).length) {
       <section

@@ -4,7 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Category, InboxItem, InboxList } from '../../core/models';
+import { toIsoDate } from '../../core/format';
+import { Category, Expected, InboxItem, InboxList, InterestMonth } from '../../core/models';
 import { NotificationItem, Notifications, inboxCount } from '../../core/notifications';
 import { InboxComponent } from './inbox';
 
@@ -72,6 +73,44 @@ const waiting: InboxItem[] = [
   }),
 ];
 
+const daysFromToday = (days: number): string => {
+  const now = new Date();
+  return toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+};
+
+function recurring(id: string, dueInDays: number, over: Partial<Expected> = {}): Expected {
+  return {
+    id,
+    recurringTransactionId: `r-${id}`,
+    name: `Conta ${id}`,
+    type: 'Expense',
+    dueOn: daysFromToday(dueInDays),
+    amount: 35.5,
+    currency: 'EUR',
+    status: 'Pending',
+    transactionId: null,
+    ...over,
+  };
+}
+
+const interestMonth: InterestMonth = {
+  id: 'i-1',
+  accountId: 'acc-2',
+  accountName: 'Poupança Exemplo',
+  institution: 'Banco Exemplo',
+  month: '2026-11',
+  currency: 'EUR',
+  estimatedAmount: 4.2,
+  estimatedGross: 5.83,
+  status: 'Estimated',
+  actualAmount: null,
+};
+
+interface Waiting {
+  expected?: Expected[];
+  interest?: InterestMonth[];
+}
+
 describe('InboxComponent', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<InboxComponent>;
@@ -105,17 +144,23 @@ describe('InboxComponent', () => {
     fixture.detectChanges();
   };
 
-  const respondList = async (state: InboxList, items: InboxItem[]) => {
+  const respondSections = ({ expected = [], interest = [] }: Waiting = {}) => {
+    http.expectOne('/api/expected').flush(expected);
+    http.expectOne('/api/interest/pending').flush(interest);
+  };
+
+  const respondList = async (state: InboxList, items: InboxItem[], others: Waiting = {}) => {
     await settle();
     http.expectOne((r) => r.url === '/api/inbox' && r.params.get('state') === state).flush(items);
+    if (state === 'New') respondSections(others);
     await settle();
   };
 
-  async function open(items: InboxItem[] = waiting) {
+  async function open(items: InboxItem[] = waiting, others: Waiting = {}) {
     fixture = TestBed.createComponent(InboxComponent);
     await settle();
     http.expectOne((r) => r.url === '/api/categories').flush(categories);
-    await respondList('New', items);
+    await respondList('New', items, others);
   }
 
   const el = (): HTMLElement => fixture.nativeElement;
@@ -374,11 +419,148 @@ describe('InboxComponent', () => {
     http
       .expectOne((r) => r.url === '/api/inbox')
       .flush({ title: 'boom' }, { status: 500, statusText: 'Server Error' });
+    respondSections();
     await settle();
 
     button(null, 'inbox.retry').click();
-    await respondList('New', waiting);
+    await settle();
+    http.expectOne((r) => r.url === '/api/inbox').flush(waiting);
+    await settle();
     expect(row('m-rule')).not.toBeNull();
+  });
+
+  const recurringRow = (id: string) => el().querySelector<HTMLElement>(`[data-expected="${id}"]`);
+  const interestRow = (id: string) => el().querySelector<HTMLElement>(`[data-interest="${id}"]`);
+  const type = (scope: HTMLElement | null, value: string) => {
+    const input = scope?.querySelector('input');
+    if (!input) throw new Error('No amount input');
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+
+  describe('recurring section', () => {
+    it('lists entries due today or before, then the ones coming up', async () => {
+      await open([], {
+        expected: [recurring('late', -3), recurring('today', 0), recurring('soon', 1)],
+      });
+
+      const due = el().querySelector('[data-section="recurring-due"]');
+      const upcoming = el().querySelector('[data-section="recurring-upcoming"]');
+      const ids = (scope: Element | null) =>
+        [...(scope?.querySelectorAll('[data-expected]') ?? [])].map((r) =>
+          r.getAttribute('data-expected'),
+        );
+      expect(due?.textContent).toContain('inbox.sections.recurring');
+      expect(ids(due)).toEqual(['late', 'today']);
+      expect(upcoming?.textContent).toContain('inbox.sections.upcoming');
+      expect(ids(upcoming)).toEqual(['soon']);
+    });
+
+    it('confirms an entry with the amount typed', async () => {
+      await open([], { expected: [recurring('water', 0)] });
+
+      type(recurringRow('water'), '41,20');
+      button(recurringRow('water'), 'recurring.confirm').click();
+      await settle();
+
+      const req = http.expectOne('/api/expected/water/confirm');
+      expect(req.request.body).toEqual({ amount: 41.2 });
+      req.flush({ transactionId: 't-new' });
+      await respondList('New', []);
+      expect(recurringRow('water')).toBeNull();
+    });
+
+    it('confirms and skips an entry that is only coming up', async () => {
+      await open([], { expected: [recurring('a', 2), recurring('b', 4)] });
+
+      button(recurringRow('a'), 'recurring.confirm').click();
+      await settle();
+      http.expectOne('/api/expected/a/confirm').flush({ transactionId: 't-new' });
+      await respondList('New', [], { expected: [recurring('b', 4)] });
+
+      button(recurringRow('b'), 'recurring.skip').click();
+      await settle();
+      http.expectOne('/api/expected/b/skip').flush(null);
+      await respondList('New', []);
+      expect(recurringRow('b')).toBeNull();
+    });
+  });
+
+  describe('interest section', () => {
+    it('confirms the estimate as it is', async () => {
+      await open([], { interest: [interestMonth] });
+      expect(el().textContent).toContain('interest.pendingTitle');
+
+      button(interestRow('i-1'), 'interest.confirm').click();
+      await settle();
+
+      const req = http.expectOne('/api/interest/i-1/reconcile');
+      expect(req.request.body).toEqual({});
+      req.flush({ transactionId: null });
+      await respondList('New', []);
+      expect(interestRow('i-1')).toBeNull();
+    });
+
+    it('sends the real amount when another one is typed', async () => {
+      await open([], { interest: [interestMonth] });
+
+      type(interestRow('i-1'), '3,99');
+      button(interestRow('i-1'), 'interest.confirm').click();
+      await settle();
+
+      const req = http.expectOne('/api/interest/i-1/reconcile');
+      expect(req.request.body).toEqual({ amount: 3.99 });
+      req.flush({ transactionId: null });
+      await respondList('New', []);
+    });
+  });
+
+  it('hides the sections that have nothing', async () => {
+    await open(waiting);
+
+    expect(el().querySelector('[data-section^="recurring"]')).toBeNull();
+    expect(el().querySelector('[data-section="interest"]')).toBeNull();
+    expect(el().textContent).not.toContain('inbox.empty.New');
+  });
+
+  it.each<[string, Waiting]>([
+    ['a due recurring entry', { expected: [recurring('due', 0)] }],
+    ['a recurring entry coming up', { expected: [recurring('soon', 5)] }],
+    ['an interest month', { interest: [interestMonth] }],
+  ])('does not say the inbox is empty while there is %s', async (_, others) => {
+    await open([], others);
+
+    expect(el().textContent).not.toContain('inbox.empty.New');
+  });
+
+  it('shows the other sections only in the tab to review', async () => {
+    await open([], { expected: [recurring('due', 0)], interest: [interestMonth] });
+
+    tab('Ignored').click();
+    await respondList('Ignored', []);
+
+    expect(recurringRow('due')).toBeNull();
+    expect(interestRow('i-1')).toBeNull();
+    expect(el().textContent).toContain('inbox.empty.Ignored');
+  });
+
+  it('offers a retry instead of an empty inbox when a section fails to load', async () => {
+    fixture = TestBed.createComponent(InboxComponent);
+    await settle();
+    http.expectOne((r) => r.url === '/api/categories').flush(categories);
+    http.expectOne((r) => r.url === '/api/inbox').flush([]);
+    http.expectOne('/api/interest/pending').flush([]);
+    http
+      .expectOne('/api/expected')
+      .flush({ title: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(el().textContent).not.toContain('inbox.empty.New');
+
+    button(null, 'inbox.retry').click();
+    await settle();
+    http.expectOne('/api/expected').flush([recurring('due', 0)]);
+    await settle();
+    expect(recurringRow('due')).not.toBeNull();
   });
 });
 

@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon } from '@ng-icons/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -19,6 +26,9 @@ import { PageHeaderComponent } from '../../shared/page-header';
 import { parseDecimal } from '../../shared/parse-amount';
 import { SelectComponent, SelectOption } from '../../shared/select';
 import { StatusBadgeComponent, StatusTone } from '../../shared/status-badge';
+import { InboxInterestComponent } from './inbox-interest';
+import { InboxLoadErrorComponent } from './inbox-load-error';
+import { InboxRecurringComponent } from './inbox-recurring';
 
 const SOURCE_BADGES: Record<SuggestionSource, { tone: StatusTone; icon: string }> = {
   Rule: { tone: 'info', icon: 'lucideBookOpen' },
@@ -33,7 +43,8 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
 
 /**
  * Booked bank movements wait here until the owner confirms them (a new transaction), links them to a transaction
- * typed by hand, or ignores them. Nothing in this list counts in reports, budgets or balances.
+ * typed by hand, or ignores them. Nothing in this list counts in reports, budgets or balances. The tab to review
+ * also gathers the other decisions that wait: recurring entries and interest months.
  */
 @Component({
   selector: 'app-inbox',
@@ -42,6 +53,9 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
     EmptyStateComponent,
     StatusBadgeComponent,
     SelectComponent,
+    InboxInterestComponent,
+    InboxLoadErrorComponent,
+    InboxRecurringComponent,
     HlmButtonImports,
     HlmInputImports,
     NgIcon,
@@ -86,31 +100,37 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
       </div>
     </div>
 
+    @if (list() === 'New') {
+      <app-inbox-recurring />
+      <app-inbox-interest />
+    }
+
     @if (inbox.error()) {
-      <section class="card flex flex-wrap items-center gap-3" role="alert">
-        <ng-icon name="lucideCircleAlert" class="text-destructive" aria-hidden="true" />
-        <span class="flex-1 text-sm">{{ 'inbox.loadError' | translate }}</span>
-        <button hlmBtn variant="outline" size="sm" (click)="inbox.reload()">
-          <ng-icon name="lucideRotateCcw" />{{ 'inbox.retry' | translate }}
-        </button>
-      </section>
+      <app-inbox-load-error (retry)="inbox.reload()" />
     } @else if (!inbox.hasValue()) {
       <section class="card text-muted-foreground text-sm" aria-busy="true">
         {{ 'inbox.loading' | translate }}
       </section>
     } @else if (!items().length) {
-      <app-empty-state
-        [icon]="icons.inbox"
-        [title]="'inbox.empty.' + list() | translate"
-        [text]="'inbox.emptyHint.' + list() | translate"
-      >
-        @if (list() === 'New') {
-          <a hlmBtn variant="outline" routerLink="/connections">
-            <ng-icon name="lucideLink" />{{ 'inbox.linkBank' | translate }}
-          </a>
-        }
-      </app-empty-state>
+      @if (nothingElseWaits()) {
+        <app-empty-state
+          [icon]="icons.inbox"
+          [title]="'inbox.empty.' + list() | translate"
+          [text]="'inbox.emptyHint.' + list() | translate"
+        >
+          @if (list() === 'New') {
+            <a hlmBtn variant="outline" routerLink="/connections">
+              <ng-icon name="lucideLink" />{{ 'inbox.linkBank' | translate }}
+            </a>
+          }
+        </app-empty-state>
+      }
     } @else {
+      @if (list() === 'New') {
+        <h2 class="card-title">
+          <ng-icon name="lucideLandmark" />{{ 'inbox.sections.bank' | translate }}
+        </h2>
+      }
       <ul class="space-y-3">
         @for (m of items(); track m.id) {
           <li class="card !p-4" [attr.data-item]="m.id">
@@ -317,6 +337,14 @@ export class InboxComponent {
   private readonly categories = liveResource({ stream: () => this.api.categories() });
 
   protected readonly items = computed(() => this.inbox.value() ?? []);
+
+  private readonly recurring = viewChild(InboxRecurringComponent);
+  private readonly interest = viewChild(InboxInterestComponent);
+  protected readonly nothingElseWaits = computed(
+    () =>
+      this.list() !== 'New' ||
+      [this.recurring(), this.interest()].every((section) => section?.isEmpty() ?? false),
+  );
 
   protected readonly categoryOptions = computed<Partial<Record<string, SelectOption[]>>>(() => {
     this.prefs.translations();
