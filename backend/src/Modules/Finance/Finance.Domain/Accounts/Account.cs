@@ -49,6 +49,9 @@ public sealed class Account : Entity, IAuditable
 
     public bool IsPerson => Kind == AccountKind.Person;
 
+    /// <summary>A person added while sharing one expense: archived once nothing is owed, unless the owner keeps them.</summary>
+    public bool IsTemporary { get; private set; }
+
     /// <summary>Only savings and current (bank) accounts can carry an interest rate.</summary>
     public bool SupportsInterest => Kind is AccountKind.Savings or AccountKind.Bank;
 
@@ -83,6 +86,16 @@ public sealed class Account : Entity, IAuditable
         Institution = institution?.Trim(),
         Identifier = identifier?.Trim(),
     };
+
+    public static Account CreateTemporaryPerson(string name, string currency, DateOnly on)
+    {
+        var person = Create(name, AccountKind.Person, currency, 0m, on);
+        person.IsTemporary = true;
+        return person;
+    }
+
+    /// <summary>Makes a temporary person permanent: settling up no longer archives them.</summary>
+    public void Keep() => IsTemporary = false;
 
     public void Update(string name, decimal openingBalance, DateOnly openingBalanceOn, string? institution,
         string? identifier)
