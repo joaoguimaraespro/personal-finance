@@ -40,6 +40,8 @@ A sidebar reorder, one new account flag with an automatic archive rule, and a fr
   when empty; the page's empty state shows only when all three are empty.
 - Badge: `inboxCount()` in `web/src/app/core/notifications.ts` sums the `InboxItems` count and the number of
   `RecurringDue` and `InterestToReconcile` items.
+- Loan instalments: `inbox-loans.ts` lists the `LoanInstalmentDue` notification items and books or skips them
+  with the existing loan endpoints; `inboxCount()` counts them too.
 - Remove the pending box from `recurring/recurring.ts` and `<app-interest-pending />` from `accounts/accounts.ts`.
 - Dashboard (`dashboard/dashboard.ts`): replace the recurring list with a card "N waiting for you" linking to
   `/inbox`; the goals half of that row is unchanged.

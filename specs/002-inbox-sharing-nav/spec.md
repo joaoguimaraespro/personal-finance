@@ -21,7 +21,8 @@ Three changes that make the app quieter to use:
 2. **One-off people in Sharing.** While sharing an expense the owner can type a new name. That person exists only
    while money is owed: once the balance is settled they are archived by themselves. "Keep" makes them permanent.
 3. **One inbox.** Everything that waits for the owner's decision lives in the Inbox: bank movements (already
-   there), recurring entries to confirm and estimated interest to confirm. One badge counts them all. The Recurring
+   there), recurring entries to confirm, estimated interest to confirm and loan instalments due. One badge counts them
+   all. The Recurring
    page, the Accounts page and the dashboard stop showing their own pending lists; the dashboard shows a short card
    that leads to the Inbox.
 
@@ -32,7 +33,7 @@ UI evidence: required.
 ### User Story 1 - Everything to confirm in one place (Priority: P1)
 
 The owner opens the Inbox and sees, in one list of sections, the bank movements to review, the recurring entries
-due and the interest months to confirm, each with the same actions it has today.
+due, the interest months to confirm and the loan instalments due, each with the same actions it has today.
 
 **Why this priority**: today the same kind of chore is spread over three pages and the dashboard; the owner misses
 items and the sidebar badge only counts bank movements.
@@ -47,10 +48,12 @@ drops to 3; the Recurring and Accounts pages show no pending box.
    confirm" with Confirm (amount editable for variable bills) and Skip.
 2. **Given** a month of estimated interest has closed, **When** the owner opens the Inbox, **Then** it is listed
    under "Interest to confirm" with Confirm and a field for the real amount.
-3. **Given** items of all three kinds wait, **When** the sidebar renders, **Then** the Inbox badge equals their sum.
-4. **Given** nothing waits in a section, **When** the Inbox renders, **Then** that section is not shown; with
+3. **Given** a loan instalment is due, **When** the owner opens the Inbox, **Then** it is listed under "Loan
+   instalments" with Book and Skip, as in the notification bell today.
+4. **Given** items of all four kinds wait, **When** the sidebar renders, **Then** the Inbox badge equals their sum.
+5. **Given** nothing waits in a section, **When** the Inbox renders, **Then** that section is not shown; with
    nothing at all, the existing empty state is shown.
-5. **Given** items wait, **When** the owner opens the dashboard, **Then** a card shows how many and links to the
+6. **Given** items wait, **When** the owner opens the dashboard, **Then** a card shows how many and links to the
    Inbox, and the dashboard no longer lists the recurring entries itself.
 
 ---
@@ -109,9 +112,10 @@ reads Categories, Settings; the active highlight still works on `/connections` a
   archived automatically.
 - **FR-005**: The Sharing page MUST mark temporary people as one-off.
 - **FR-006**: Temporary people MUST NOT be offered as recurring share participants.
-- **FR-007**: The Inbox MUST show recurring entries due and interest months to confirm as sections next to bank
-  movements, with the same actions and results as today.
-- **FR-008**: The Inbox badge MUST count bank movements, recurring entries due and interest months to confirm.
+- **FR-007**: The Inbox MUST show recurring entries due, interest months to confirm and loan instalments due as
+  sections next to bank movements, with the same actions and results as today.
+- **FR-008**: The Inbox badge MUST count bank movements, recurring entries due, interest months to confirm and loan
+  instalments due.
 - **FR-009**: The Recurring page and the Accounts page MUST NOT show their own pending boxes.
 - **FR-010**: The dashboard MUST replace its recurring list with a card showing the number of items waiting and a
   link to the Inbox.
@@ -130,6 +134,6 @@ reads Categories, Settings; the active highlight still works on `/connections` a
 
 ## Assumptions
 
-- Loan instalments due and broker movements to classify stay in the notification bell as today; moving them into
-  the Inbox can follow if the owner wants it.
+- Broker movements to classify stay in the notification bell as today (the owner chose to move loans only).
+- Loan instalments due come from the existing `LoanInstalmentDue` notifications and book/skip endpoints.
 - The Inbox's existing tabs (To review, Ignored, Linked automatically) keep applying to bank movements only.
