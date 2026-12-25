@@ -18,10 +18,232 @@ namespace Integrations.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("integrations")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Integrations.Application.Banks.BankAccountLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AppAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_account_id");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly?>("LastBookedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_booked_on");
+
+                    b.Property<string>("MaskedIban")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("masked_iban");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProviderAccountId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_account_id");
+
+                    b.Property<DateOnly>("SyncFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("sync_from");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_accounts");
+
+                    b.HasIndex("ConnectionId", "ProviderAccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_accounts_connection_id_provider_account_id");
+
+                    b.ToTable("bank_accounts", "integrations");
+                });
+
+            modelBuilder.Entity("Integrations.Application.Banks.BankConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BankCountry")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bank_country");
+
+                    b.Property<string>("BankName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bank_name");
+
+                    b.Property<DateOnly?>("ConsentExpiresOn")
+                        .HasColumnType("date")
+                        .HasColumnName("consent_expires_on");
+
+                    b.Property<DateTimeOffset?>("ConsentStateExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consent_state_expires_at_utc");
+
+                    b.Property<string>("ConsentStateHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("consent_state_hash");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastSuccessfulSyncUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_successful_sync_utc");
+
+                    b.Property<string>("ProtectedSession")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("protected_session");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_connections");
+
+                    b.HasIndex("ConsentStateHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_connections_consent_state_hash");
+
+                    b.ToTable("bank_connections", "integrations");
+                });
+
+            modelBuilder.Entity("Integrations.Application.Banks.BankProviderSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApplicationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("application_id");
+
+                    b.Property<string>("ProtectedPrivateKey")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("protected_private_key");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_provider_settings");
+
+                    b.HasIndex("Provider")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_provider_settings_provider");
+
+                    b.ToTable("bank_provider_settings", "integrations");
+                });
+
+            modelBuilder.Entity("Integrations.Application.Banks.BankSyncJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<string>("Errors")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("jsonb")
+                        .HasColumnName("errors");
+
+                    b.Property<DateTimeOffset?>("FinishedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at_utc");
+
+                    b.Property<int>("Ignored")
+                        .HasColumnType("integer")
+                        .HasColumnName("ignored");
+
+                    b.Property<int>("Imported")
+                        .HasColumnType("integer")
+                        .HasColumnName("imported");
+
+                    b.Property<int>("Linked")
+                        .HasColumnType("integer")
+                        .HasColumnName("linked");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("outcome");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_sync_jobs");
+
+                    b.HasIndex("ConnectionId", "StartedAtUtc")
+                        .HasDatabaseName("ix_bank_sync_jobs_connection_id_started_at_utc");
+
+                    b.ToTable("bank_sync_jobs", "integrations");
+                });
 
             modelBuilder.Entity("Integrations.Application.Connections.BrokerConnection", b =>
                 {
@@ -150,6 +372,26 @@ namespace Integrations.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_sync_jobs_connection_id_started_at_utc");
 
                     b.ToTable("sync_jobs", "integrations");
+                });
+
+            modelBuilder.Entity("Integrations.Application.Banks.BankAccountLink", b =>
+                {
+                    b.HasOne("Integrations.Application.Banks.BankConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_bank_accounts_bank_connections_connection_id");
+                });
+
+            modelBuilder.Entity("Integrations.Application.Banks.BankSyncJob", b =>
+                {
+                    b.HasOne("Integrations.Application.Banks.BankConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_bank_sync_jobs_bank_connections_connection_id");
                 });
 
             modelBuilder.Entity("Integrations.Application.Connections.SyncJob", b =>

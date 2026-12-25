@@ -7,6 +7,7 @@ using Finance.Domain.Allocation;
 using Finance.Domain.Budgets;
 using Finance.Domain.Categories;
 using Finance.Domain.Goals;
+using Finance.Domain.Inbox;
 using Finance.Domain.Interest;
 using Finance.Domain.Recurring;
 using Finance.Domain.Transactions;
@@ -19,7 +20,8 @@ namespace Exports.Application;
 /// <summary>
 /// Complete, versioned JSON export — every record with its provenance — so the data can always leave the app.
 /// Finance data can be re-imported into another instance; broker data is included for reference and is
-/// re-created by syncing the brokers again.
+/// re-created by syncing the brokers again. Bank inbox decisions and rules are included; bank links, provider keys and
+/// sessions are not, so a restored instance links its banks again.
 /// </summary>
 public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, TimeProvider clock,
     InterestAccrualService interest)
@@ -96,6 +98,20 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                 goals = await finance.Goals.AsNoTracking().ToListAsync(ct),
                 allocationChecks = await finance.AllocationChecks.AsNoTracking()
                     .Select(c => new { c.Year, c.Month, c.BucketId, c.Status }).ToListAsync(ct),
+                bankMovements = (await finance.BankMovements.AsNoTracking()
+                    .OrderBy(m => m.BookedOn).ThenBy(m => m.Id).ToListAsync(ct)).Select(m => new
+                {
+                    m.Id, m.AccountId, m.Source, m.Identity, m.BookedOn, m.ValueOn, m.Amount, m.Currency, m.Direction,
+                    m.Description, m.Counterparty, m.SuggestedType, m.SuggestedCategoryId, m.SuggestedCounterAccountId,
+                    m.SuggestionSource, m.DuplicateCandidates, m.State, m.TransactionId, m.LinkedAutomatically,
+                    m.DecidedAtUtc,
+                }).ToList(),
+                categoryRules = await finance.CategoryRules.AsNoTracking().OrderBy(r => r.MerchantKey).Select(r => new
+                {
+                    r.MerchantKey, r.Type, r.CategoryId, r.Nature, r.CounterAccountId, r.Hits, r.LastUsedUtc,
+                }).ToListAsync(ct),
+                inboxSettings = await finance.InboxSettings.AsNoTracking()
+                    .Select(s => new { s.AiSuggestionsEnabled }).FirstOrDefaultAsync(ct),
             },
             investments = new
             {
@@ -115,7 +131,7 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
     }
 
     public sealed record ImportResult(int Accounts, int Categories, int Buckets, int Goals, int Budgets, int Recurring,
-        int Transactions, int Skipped);
+        int Transactions, int Skipped, int BankMovements = 0, int CategoryRules = 0);
 
     /// <summary>
     /// Re-imports the finance section of an archive. Existing records (same id / key / external id) are kept;
@@ -383,9 +399,120 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
             }
 
             await finance.SaveChangesAsync(ct);
+
+            var transactionIds = await finance.Transactions.AsNoTracking().IgnoreQueryFilters()
+                .Where(t => t.Source == DataSource.Json && importedIds.Contains(t.ExternalId!))
+                .ToDictionaryAsync(t => Guid.Parse(t.ExternalId.AsSpan("json:".Length)), t => t.Id, ct);
+            var movements = await RestoreMovementsAsync(f, map, transactionIds, ct);
+            var rules = await RestoreRulesAsync(f, map, ct);
+            await RestoreInboxSettingsAsync(f, ct);
+            await finance.SaveChangesAsync(ct);
+
             await interest.TryRecalculateAsync(map.Values.Distinct().Select(id => (Guid?)id), ct);
-            return new ImportResult(accounts, categories, buckets, goals, budgets, recurring, transactions, skipped);
+            return new ImportResult(accounts, categories, buckets, goals, budgets, recurring, transactions,
+                skipped + movements.Skipped, movements.Restored, rules);
         }
+    }
+
+    /// <summary>
+    /// Restores bank movements with their decision, so a bank entry already decided never returns to the inbox. A
+    /// movement whose transaction is not in the archive keeps its state and the original transaction id.
+    /// </summary>
+    private async Task<(int Restored, int Skipped)> RestoreMovementsAsync(JsonElement f, Dictionary<Guid, Guid> map,
+        Dictionary<Guid, Guid> transactionIds, CancellationToken ct)
+    {
+        var stored = await finance.BankMovements.Select(m => new { m.Id, m.AccountId, m.Identity }).ToListAsync(ct);
+        var knownIds = stored.Select(m => m.Id).ToHashSet();
+        var known = stored.Select(m => (m.AccountId, m.Identity)).ToHashSet();
+        int restored = 0, skipped = 0;
+        foreach (var m in Items(f, "bankMovements"))
+        {
+            if (Mapped(m, "accountId", map) is not { } accountId || Str(m, "bookedOn") is not { } bookedOn)
+            {
+                skipped++;
+                continue;
+            }
+
+            var created = BankMovement.Restore(m.GetProperty("id").GetGuid(), accountId,
+                Enum.Parse<DataSource>(Str(m, "source")!),
+                new BankMovementDraft(Str(m, "identity") ?? "", Date(bookedOn),
+                    Str(m, "valueOn") is { } valueOn ? Date(valueOn) : null, Dec(m, "amount") ?? 0,
+                    Str(m, "currency") ?? Currency.Base, Enum.Parse<MovementDirection>(Str(m, "direction")!),
+                    Str(m, "description"), Str(m, "counterparty")));
+            if (created.IsFailure || knownIds.Contains(created.Value.Id) ||
+                !known.Add((accountId, created.Value.Identity)))
+            {
+                skipped++;
+                continue;
+            }
+
+            var movement = created.Value;
+            movement.Suggest(new InboxSuggestion(Enum.Parse<TransactionType>(Str(m, "suggestedType")!),
+                Mapped(m, "suggestedCategoryId", map), Mapped(m, "suggestedCounterAccountId", map),
+                Enum.Parse<SuggestionSource>(Str(m, "suggestionSource")!)));
+            movement.FlagDuplicates(Items(m, "duplicateCandidates").Select(c => Restored(c.GetGuid())).ToList());
+            Decide(m, movement);
+            finance.BankMovements.Add(movement);
+            restored++;
+        }
+
+        return (restored, skipped);
+
+        Guid Restored(Guid transactionId) => transactionIds.GetValueOrDefault(transactionId, transactionId);
+
+        void Decide(JsonElement m, BankMovement movement)
+        {
+            var decidedAt = m.TryGetProperty("decidedAtUtc", out var at) && at.ValueKind == JsonValueKind.String
+                ? at.GetDateTimeOffset() : clock.GetUtcNow();
+            Guid? transactionId = m.TryGetProperty("transactionId", out var id) && id.ValueKind == JsonValueKind.String
+                ? Restored(id.GetGuid()) : null;
+            switch (Enum.Parse<BankMovementState>(Str(m, "state")!))
+            {
+                case BankMovementState.Confirmed when transactionId is { } confirmed:
+                    movement.Confirm(confirmed, decidedAt);
+                    break;
+                case BankMovementState.Linked when transactionId is { } linked:
+                    movement.Link(linked, Flag(m, "linkedAutomatically"), decidedAt);
+                    break;
+                case BankMovementState.Ignored:
+                    movement.Ignore(decidedAt);
+                    break;
+            }
+        }
+    }
+
+    private async Task<int> RestoreRulesAsync(JsonElement f, Dictionary<Guid, Guid> map, CancellationToken ct)
+    {
+        var known = (await finance.CategoryRules.Select(r => r.MerchantKey).ToListAsync(ct)).ToHashSet();
+        var restored = 0;
+        foreach (var r in Items(f, "categoryRules"))
+        {
+            var target = new RuleTarget(Enum.Parse<TransactionType>(Str(r, "type")!), Mapped(r, "categoryId", map),
+                Str(r, "nature") is { } n ? Enum.Parse<ExpenseNature>(n) : null, Mapped(r, "counterAccountId", map));
+            var rule = CategoryRule.Restore(Str(r, "merchantKey") ?? "", target,
+                r.TryGetProperty("hits", out var hits) ? hits.GetInt32() : 0,
+                r.TryGetProperty("lastUsedUtc", out var used) ? used.GetDateTimeOffset() : clock.GetUtcNow());
+            if (rule.IsSuccess && known.Add(rule.Value.MerchantKey))
+            {
+                finance.CategoryRules.Add(rule.Value);
+                restored++;
+            }
+        }
+
+        return restored;
+    }
+
+    private async Task RestoreInboxSettingsAsync(JsonElement f, CancellationToken ct)
+    {
+        if (!f.TryGetProperty("inboxSettings", out var archived) || archived.ValueKind != JsonValueKind.Object ||
+            await finance.InboxSettings.AnyAsync(ct))
+        {
+            return;
+        }
+
+        var settings = InboxSettings.CreateDefault();
+        settings.SetAiSuggestions(Flag(archived, "aiSuggestionsEnabled"));
+        finance.InboxSettings.Add(settings);
     }
 
     /// <summary>A recurring item's people (ADR-0011), mapped to the imported people; null when not shared.</summary>
@@ -433,6 +560,11 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
 
     private static List<JsonElement> Items(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array ? [.. array.EnumerateArray()] : [];
+
+    private static DateOnly Date(string value) => DateOnly.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+
+    private static bool Flag(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

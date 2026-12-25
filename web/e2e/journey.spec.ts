@@ -38,6 +38,7 @@ test('first run → MFA → quick add → dashboards', async ({ page, context })
   await expect(page.getByText("I've saved them")).toBeVisible();
   await page.getByRole('button', { name: "I've saved them" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await context.storageState({ path: 'e2e/.auth/owner.json' });
 
   await seedDemo(page.request, context, year, month);
 

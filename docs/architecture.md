@@ -17,7 +17,8 @@ backend/                             .NET solution: PersonalFinance.slnx, global
       Reporting/Reporting.Application/  Pure calculators + read-only queries
       Imports/Imports.Application/      Workbook reader, planner, reconciliation, commit/undo
       Investments/                   Securities, positions, trades, dividends, FX, snapshots, TWR/XIRR, net worth
-      Integrations/                  Read-only broker providers (Trading 212, IBKR Flex, Binance, CSV, demo), sync
+      Integrations/                  Read-only broker providers (Trading 212, IBKR Flex, Binance, CSV, demo), sync;
+                                     read-only bank sync and statement files
       Exports/                       XLSX with native charts, CSV, JSON archive and restore
       Ai/                            Scopes, tool catalogue, policy gateway, audit, in-app assistant
     Host.Api/                        Composition root: Identity/MFA, CSRF, rate limits, health, OTel, jobs
@@ -74,6 +75,8 @@ The desktop app runs the same API and web app in one process with an embedded Po
 2. **The backend calculates.** Savings rate, budget variance, totals — never the UI, never an LLM.
 3. **Broker integrations are read-only by construction.** No order, transfer or withdrawal operation
    exists anywhere in the codebase; an architecture test fails the build if one appears.
+   Bank sync follows the same rule: only read and consent endpoints are allowed, and movements wait in a review inbox
+   until the owner confirms them ([bank-integrations.md](bank-integrations.md), [ADR-0014](adr/0014-read-only-bank-integrations.md)).
 4. **Nothing financial happens silently.** Recurring items are proposals; imports preview; every change is audited.
 5. **AI is optional and least-privilege.** Scoped, revocable clients; query-specific data minimisation;
    no SQL, shell or file access, and writes only when opted in — enforced by the gateway and by architecture tests.

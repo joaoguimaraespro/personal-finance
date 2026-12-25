@@ -3,6 +3,7 @@ using FluentValidation;
 using Finance.Application.Abstractions;
 using Finance.Application.Http;
 using Finance.Domain.Accounts;
+using Integrations.Application.Banks;
 using Integrations.Application.Connections;
 using Integrations.Application.Contracts;
 using Integrations.Application.Instruments;
@@ -228,6 +229,7 @@ public static class IntegrationEndpoints
             .Accepts<IFormFile>("multipart/form-data");
 
         app.MapInstruments();
+        app.MapBanks();
         return app;
     }
 

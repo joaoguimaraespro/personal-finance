@@ -14,7 +14,7 @@ public static class TransactionCommands
 {
     public static async Task<Result<Transaction>> CreateAsync(IFinanceDb db, InterestAccrualService interest,
         TransactionDraft draft, DataSource source, CancellationToken ct, IReadOnlyList<ShareRequest>? shares = null,
-        bool cardPayment = false)
+        bool cardPayment = false, string? externalId = null)
     {
         var resolved = await TransactionReferences.ResolveAsync(db, draft, ct, cardPayment);
         if (resolved.IsFailure)
@@ -27,7 +27,7 @@ public static class TransactionCommands
             return invalid;
         }
 
-        var created = Transaction.Create(resolved.Value, source);
+        var created = Transaction.Create(resolved.Value, source, externalId: externalId);
         if (created.IsFailure)
         {
             return created.Error;

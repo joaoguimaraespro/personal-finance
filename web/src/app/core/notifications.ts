@@ -22,7 +22,9 @@ export type NotificationKind =
   | 'LoanRateRevision'
   | 'SharedOwed'
   | 'SharedYouOwe'
-  | 'BrokerMovement';
+  | 'BrokerMovement'
+  | 'InboxItems'
+  | 'BankAttention';
 
 export type NotificationSeverity = 'Info' | 'Warning' | 'Error';
 
@@ -52,6 +54,12 @@ const SEEN_KEY = 'pf.notifications.seen';
 const BROWSER_KEY = 'pf.notifications.browser';
 /** Upper bound for the remembered ids; resolved items are pruned anyway. */
 const MAX_SEEN = 500;
+
+/** How many bank movements wait in the inbox, from its notification (0 when there is none). */
+export function inboxCount(items: readonly NotificationItem[]): number {
+  const inbox = items.find((i) => i.kind === 'InboxItems');
+  return inbox ? Number(inbox.args['count'] ?? 0) : 0;
+}
 
 /**
  * The entry that sets aside what is left of a bucket's allocation: an investment contribution or a savings
@@ -168,6 +176,8 @@ export class Notifications {
   readonly busy = signal<ReadonlySet<string>>(new Set());
   readonly unseen = computed(() => unseenItems(this.items(), this.seen()));
   readonly unseenCount = computed(() => this.unseen().length);
+  /** Bank movements waiting in the inbox, for the menu badge. */
+  readonly inboxCount = computed(() => inboxCount(this.items()));
   readonly hasError = computed(() => this.items().some((i) => i.severity === 'Error'));
   /** Opt-in: a system notification when a new item arrives while the tab is open but not focused. */
   readonly browserAlerts = signal(this.readBrowserPref());
@@ -393,6 +403,16 @@ export class Notifications {
         return [
           format('notifications.sharedYouOwe', { name: a['name'] }),
           format('notifications.sharedDetail'),
+        ];
+      case 'InboxItems':
+        return [
+          format('notifications.inboxItems', { count: a['count'] }),
+          format('notifications.inboxDetail'),
+        ];
+      case 'BankAttention':
+        return [
+          format(`notifications.bank.${a['reason']}`, { name: a['name'] }),
+          format('notifications.bankDetail'),
         ];
       case 'BrokerMovement':
         return [

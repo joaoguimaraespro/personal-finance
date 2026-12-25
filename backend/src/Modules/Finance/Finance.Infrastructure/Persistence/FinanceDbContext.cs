@@ -5,6 +5,7 @@ using Finance.Domain.Budgets;
 using Finance.Domain.Categories;
 using Finance.Domain.Goals;
 using Finance.Domain.Imports;
+using Finance.Domain.Inbox;
 using Finance.Domain.Interest;
 using Finance.Domain.Loans;
 using Finance.Domain.Recurring;
@@ -34,6 +35,9 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options,
     public DbSet<AccountInterestRate> InterestRates => Set<AccountInterestRate>();
     public DbSet<InterestMonth> InterestMonths => Set<InterestMonth>();
     public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<BankMovement> BankMovements => Set<BankMovement>();
+    public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
+    public DbSet<InboxSettings> InboxSettings => Set<InboxSettings>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -254,6 +258,29 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options,
             e.Property(x => x.Payload).HasColumnType("jsonb");
             e.HasIndex(x => x.CreatedAtUtc);
         });
+
+        b.Entity<BankMovement>(e =>
+        {
+            e.ToTable("bank_movements");
+            e.Property(x => x.Identity).HasMaxLength(BankMovement.MaxIdentityLength);
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.Description).HasMaxLength(BankMovement.MaxTextLength);
+            e.Property(x => x.Counterparty).HasMaxLength(BankMovement.MaxTextLength);
+            e.Property(x => x.MerchantKey).HasMaxLength(BankMovement.MaxTextLength);
+            e.HasIndex(x => new { x.AccountId, x.Identity }).IsUnique();
+            e.HasIndex(x => x.State);
+            e.HasIndex(x => x.TransactionId);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CategoryRule>(e =>
+        {
+            e.ToTable("category_rules");
+            e.Property(x => x.MerchantKey).HasMaxLength(BankMovement.MaxTextLength);
+            e.HasIndex(x => x.MerchantKey).IsUnique();
+        });
+
+        b.Entity<InboxSettings>(e => e.ToTable("inbox_settings"));
 
         b.Entity<FinancialGoal>(e =>
         {
