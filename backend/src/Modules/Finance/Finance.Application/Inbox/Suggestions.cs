@@ -39,8 +39,8 @@ public static class Suggestions
 
     /// <summary>
     /// When the owner turned AI suggestions on, asks <paramref name="suggester"/> once for every new item that still has
-    /// no category or transfer target, and keeps only answers naming an active category of the item's kind. Returns how
-    /// many items got an AI suggestion.
+    /// no category or transfer target, refunds aside, and keeps only answers naming an active category of the item's
+    /// kind. Returns how many items got an AI suggestion.
     /// </summary>
     public static async Task<int> AddAiSuggestionsAsync(IReadOnlyList<BankMovement> movements, bool enabled,
         ICategorySuggester suggester, IReadOnlyList<ActiveCategory> activeCategories, CancellationToken ct)
@@ -51,7 +51,7 @@ public static class Suggestions
         }
 
         var open = movements
-            .Where(m => m.State == BankMovementState.New && !m.HasSuggestion &&
+            .Where(m => m.State == BankMovementState.New && !m.HasSuggestion && !Refunds.IsSuggested(m) &&
                         m.SuggestedType != TransactionType.Transfer && !string.IsNullOrWhiteSpace(m.Description))
             .ToList();
         if (open.Count == 0 || activeCategories.Count == 0)

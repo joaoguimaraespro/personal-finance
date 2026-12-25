@@ -1,4 +1,5 @@
 using Finance.Application.Abstractions;
+using Finance.Domain.Categories;
 using Finance.Domain.Inbox;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -27,6 +28,7 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         var linked = DuplicateFinder.Resolve(admission.Movements,
             await LedgerCandidatesAsync(batch.AccountId, currency, admission.Movements, ct), clock.GetUtcNow());
         await SuggestOtherLegsAsync(admission.Movements, ct);
+        await SuggestRefundsAsync(batch.AccountId, admission.Movements, ct);
         await SuggestWithAiAsync(admission.Movements, ct);
         db.BankMovements.AddRange(admission.Movements);
         await db.SaveChangesAsync(ct);
@@ -150,8 +152,7 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
 
         var keys = movements.Select(m => m.MerchantKey).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         var rules = await db.CategoryRules.Where(r => keys.Contains(r.MerchantKey)).ToDictionaryAsync(r => r.MerchantKey, ct);
-        var active = await db.Categories.AsNoTracking().Where(c => c.ArchivedAtUtc == null)
-            .ToDictionaryAsync(c => c.Id, c => c.Type, ct);
+        var active = await ActiveCategoryTypesAsync(ct);
         var suffixes = batch.Movements
             .GroupBy(m => m.Draft.Identity.Trim(), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().CounterpartyAccountSuffix, StringComparer.Ordinal);
@@ -162,6 +163,18 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
                 batch.OwnAccountsBySuffix));
         }
     }
+
+    private async Task SuggestRefundsAsync(Guid accountId, IReadOnlyList<BankMovement> added, CancellationToken ct)
+    {
+        var expenses = await Refunds.ExpensesAsync(db, accountId, added, ct);
+        if (expenses.Count > 0)
+        {
+            Refunds.Suggest(added, expenses, await ActiveCategoryTypesAsync(ct));
+        }
+    }
+
+    private Task<Dictionary<Guid, CategoryType>> ActiveCategoryTypesAsync(CancellationToken ct) =>
+        db.Categories.AsNoTracking().Where(c => c.ArchivedAtUtc == null).ToDictionaryAsync(c => c.Id, c => c.Type, ct);
 
     private async Task SuggestWithAiAsync(IReadOnlyList<BankMovement> movements, CancellationToken ct)
     {

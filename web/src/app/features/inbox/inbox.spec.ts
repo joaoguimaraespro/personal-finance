@@ -238,6 +238,22 @@ describe('InboxComponent', () => {
     expect(labels).not.toContain('Supermercado');
   });
 
+  it('shows a suggested refund with its expense category and the expense categories to pick', async () => {
+    await open([item('m-refund', { direction: 'In', suggestionSource: 'None' }), item('m-rule')]);
+
+    expect(row('m-refund')?.textContent).toContain('tx.refundBadge');
+    expect(row('m-rule')?.textContent).not.toContain('tx.refundBadge');
+    const trigger = el().querySelector<HTMLButtonElement>('#inbox-category-m-refund');
+    expect(trigger?.textContent).toContain('Supermercado');
+    trigger?.click();
+    await settle();
+    const options = [...document.querySelectorAll('[role=option]')].map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(options).toEqual(expect.arrayContaining(['Supermercado', 'Restaurantes']));
+    expect(options).not.toContain('Ordenado');
+  });
+
   it('cannot confirm an expense or income without a category', async () => {
     await open();
 

@@ -1,4 +1,6 @@
 using Finance.Application.Abstractions;
+using Finance.Application.Inbox;
+using Finance.Application.Interest;
 using Finance.Domain.Accounts;
 using Finance.Domain.Categories;
 using Finance.Domain.Inbox;
@@ -98,6 +100,58 @@ public sealed class BankInboxAddTests(ApiFactory factory)
         var again = await inbox.AddAsync(Batch(account.Id, [Booked("dup-c")]), CancellationToken.None);
 
         again.Value.Linked.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Money_back_from_a_merchant_is_suggested_as_a_refund_of_the_confirmed_expense()
+    {
+        await factory.OwnerAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IFinanceDb>();
+        var inbox = scope.ServiceProvider.GetRequiredService<IBankInbox>();
+        var interest = scope.ServiceProvider.GetRequiredService<InterestAccrualService>();
+        var account = Account.Create("Inbox refund bank", AccountKind.Bank, "EUR", 0m, new DateOnly(2026, 1, 1));
+        db.Accounts.Add(account);
+        var category = await db.Categories.FirstAsync(c => c.Type == CategoryType.Expense && c.ArchivedAtUtc == null);
+        await db.SaveChangesAsync(CancellationToken.None);
+        var refundDay = new DateOnly(2026, 12, 10);
+        IncomingMovement Movement(string identity, DateOnly day, MovementDirection direction, string merchant,
+            decimal amount = 9.99m) =>
+            new(new BankMovementDraft(identity, day, null, amount, "EUR", direction, merchant, null), IsBooked: true);
+        await inbox.AddAsync(Batch(account.Id,
+        [
+            Movement("ref-paid", refundDay.AddDays(-9), MovementDirection.Out, "Cafe Reembolso"),
+            Movement("ref-old-paid", refundDay.AddDays(-91), MovementDirection.Out, "Livraria Reembolso"),
+            Movement("ref-waiting-paid", refundDay.AddDays(-2), MovementDirection.Out, "Loja Reembolso"),
+        ]), CancellationToken.None);
+        var toConfirm = await db.BankMovements.Where(m => m.AccountId == account.Id && m.Identity != "ref-waiting-paid")
+            .Select(m => m.Id).ToListAsync();
+        foreach (var id in toConfirm)
+        {
+            (await InboxCommands.ConfirmAsync(db, interest, TimeProvider.System, id,
+                new ConfirmRequest(CategoryId: category.Id), CancellationToken.None)).IsSuccess.ShouldBeTrue();
+        }
+
+        await inbox.AddAsync(Batch(account.Id,
+        [
+            Movement("ref-back", refundDay, MovementDirection.In, "Cafe Reembolso"),
+            Movement("ref-other-amount", refundDay, MovementDirection.In, "Cafe Reembolso", 5m),
+            Movement("ref-old-back", refundDay, MovementDirection.In, "Livraria Reembolso"),
+            Movement("ref-waiting-back", refundDay, MovementDirection.In, "Loja Reembolso"),
+            Movement("ref-other-merchant", refundDay, MovementDirection.In, "Empresa Reembolso"),
+        ]), CancellationToken.None);
+
+        var stored = await db.BankMovements.AsNoTracking().Where(m => m.AccountId == account.Id)
+            .ToDictionaryAsync(m => m.Identity);
+        stored["ref-back"].SuggestedType.ShouldBe(TransactionType.Expense);
+        stored["ref-back"].SuggestedCategoryId.ShouldBe(category.Id);
+        string[] plain = ["ref-other-amount", "ref-old-back", "ref-waiting-back", "ref-other-merchant"];
+        plain.ShouldAllBe(identity => stored[identity].SuggestedType == TransactionType.Income &&
+                                      stored[identity].SuggestedCategoryId == null);
+        var refund = await InboxCommands.ConfirmAsync(db, interest, TimeProvider.System, stored["ref-back"].Id,
+            new ConfirmRequest(), CancellationToken.None);
+        refund.Value.IsRefund.ShouldBeTrue();
+        refund.Value.CategoryId.ShouldBe(category.Id);
     }
 
     [Fact]

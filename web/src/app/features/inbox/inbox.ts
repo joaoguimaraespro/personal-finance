@@ -181,9 +181,12 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                 }
 
                 <div class="mt-3 flex flex-wrap items-center gap-2">
-                  <span class="text-muted-foreground text-xs">{{
-                    'type.' + m.suggestedType | translate
-                  }}</span>
+                  <span class="text-muted-foreground text-xs"
+                    >{{ 'type.' + m.suggestedType | translate }}
+                    @if (isRefund(m)) {
+                      · {{ 'tx.refundBadge' | translate }}
+                    }
+                  </span>
                   @if (needsCategory(m)) {
                     <app-select
                       size="sm"
@@ -191,7 +194,7 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                       [inputId]="'inbox-category-' + m.id"
                       [ariaLabel]="'inbox.category' | translate"
                       [placeholder]="'inbox.pickCategory' | translate"
-                      [options]="categoryOptions()[m.direction]"
+                      [options]="categoryOptions()[m.suggestedType] ?? []"
                       [value]="categoryOf(m) || null"
                       (valueChange)="pick(m, $event)"
                     />
@@ -314,14 +317,14 @@ export class InboxComponent {
 
   protected readonly items = computed(() => this.inbox.value() ?? []);
 
-  protected readonly categoryOptions = computed<Record<'In' | 'Out', SelectOption[]>>(() => {
+  protected readonly categoryOptions = computed<Partial<Record<string, SelectOption[]>>>(() => {
     this.prefs.translations();
     const active = (this.categories.value() ?? []).filter((c) => !c.archived);
     const options = (type: 'Income' | 'Expense') =>
       active
         .filter((c) => c.type === type)
         .map((c) => ({ value: c.id, label: categoryLabel(this.i18n, c) }));
-    return { In: options('Income'), Out: options('Expense') };
+    return { Income: options('Income'), Expense: options('Expense') };
   });
 
   /** The category name each learned suggestion came with, by item id. */
@@ -341,6 +344,10 @@ export class InboxComponent {
 
   protected needsCategory(m: InboxItem): boolean {
     return NEEDS_CATEGORY.has(m.suggestedType);
+  }
+
+  protected isRefund(m: InboxItem): boolean {
+    return m.direction === 'In' && m.suggestedType === 'Expense';
   }
 
   protected categoryOf(m: InboxItem): string {
