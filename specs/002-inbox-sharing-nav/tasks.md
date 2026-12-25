@@ -11,7 +11,7 @@ Synthetic names only. Every new string in `web/public/i18n/en.json` and `web/pub
 
 ## Phase 1: Connections next to Accounts (US3)
 
-- [ ] T001 [@angular] [UI] [US3] Move Connections from the Setup group to the Wealth group, right after Accounts, in `web/src/app/shell/shell.ts`, with a test in `web/src/app/shell/shell.spec.ts`. Acceptance: Wealth reads Accounts, Connections, Portfolio, Loans, Net worth; Setup reads Categories, Settings; `/connections/bank-callback` still highlights Connections (FR-001).
+- [x] T001 [@angular] [UI] [US3] Move Connections from the Setup group to the Wealth group, right after Accounts, in `web/src/app/shell/shell.ts`, with a test in `web/src/app/shell/shell.spec.ts`. Acceptance: Wealth reads Accounts, Connections, Portfolio, Loans, Net worth; Setup reads Categories, Settings; `/connections/bank-callback` still highlights Connections (FR-001).
 
 ## Phase 2: One-off people (US2)
 
