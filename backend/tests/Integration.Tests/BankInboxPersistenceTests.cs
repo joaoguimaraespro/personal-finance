@@ -58,6 +58,28 @@ public sealed class BankInboxPersistenceTests : IAsyncLifetime
     private static Account NewAccount() =>
         Account.Create("Demo bank", AccountKind.Bank, "EUR", 0m, new DateOnly(2026, 1, 1));
 
+    private async Task SeedAccountBeforeInboxAsync(string database, Guid id)
+    {
+        await using var seed = new Npgsql.NpgsqlConnection(ConnectionString(database));
+        await seed.OpenAsync();
+        await using var insert = new Npgsql.NpgsqlCommand(
+            """
+            INSERT INTO finance.accounts (id, name, kind, currency, opening_balance, opening_balance_on,
+                interest_payout, restricted_use, created_at_utc, updated_at_utc)
+            VALUES (@id, @name, @kind, @currency, @balance, @on, @payout, @restricted, @now, @now)
+            """, seed);
+        insert.Parameters.AddWithValue("id", id);
+        insert.Parameters.AddWithValue("name", "Demo bank");
+        insert.Parameters.AddWithValue("kind", "Bank");
+        insert.Parameters.AddWithValue("currency", "EUR");
+        insert.Parameters.AddWithValue("balance", 0m);
+        insert.Parameters.AddWithValue("on", new DateOnly(2026, 1, 1));
+        insert.Parameters.AddWithValue("payout", "Monthly");
+        insert.Parameters.AddWithValue("restricted", false);
+        insert.Parameters.AddWithValue("now", Now);
+        await insert.ExecuteNonQueryAsync();
+    }
+
     [Fact]
     public async Task Migration_applies_on_an_empty_database_and_round_trips_the_inbox()
     {
@@ -119,15 +141,14 @@ public sealed class BankInboxPersistenceTests : IAsyncLifetime
     {
         await using var db = await FreshDatabaseAsync("inbox_seeded");
         await db.GetService<IMigrator>().MigrateAsync(MigrationBeforeInbox);
-        var account = NewAccount();
-        db.Accounts.Add(account);
-        await db.SaveChangesAsync();
+        var account = Guid.NewGuid();
+        await SeedAccountBeforeInboxAsync("inbox_seeded", account);
 
         await db.Database.MigrateAsync();
 
         await using var after = NewContext("inbox_seeded");
-        (await after.Accounts.SingleAsync()).Id.ShouldBe(account.Id);
-        after.BankMovements.Add(Movement(account.Id, "entry-001"));
+        (await after.Accounts.SingleAsync()).Id.ShouldBe(account);
+        after.BankMovements.Add(Movement(account, "entry-001"));
         await after.SaveChangesAsync();
         (await after.BankMovements.CountAsync()).ShouldBe(1);
         (await after.Database.GetPendingMigrationsAsync()).ShouldBeEmpty();
