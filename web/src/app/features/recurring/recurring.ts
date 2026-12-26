@@ -7,7 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { Api } from '../../core/api';
 import { DataEvents } from '../../core/data-events';
 import { DayPipe, MoneyPipe, today } from '../../core/format';
-import { Expected, Frequency, Recurring, TransactionType } from '../../core/models';
+import { Frequency, Recurring, TransactionType } from '../../core/models';
 import { Prefs } from '../../core/prefs';
 import { Toasts } from '../../core/toast';
 import { CategoryLabelPipe, categoryLabel } from '../../shared/category-label';
@@ -24,7 +24,6 @@ import { APP_ICONS, PAGE_ICONS } from '../../shared/icons';
 import { PageHeaderComponent } from '../../shared/page-header';
 import { EmptyStateComponent } from '../../shared/empty-state';
 import { StatusBadgeComponent } from '../../shared/status-badge';
-import { InboxInterestComponent } from '../inbox/inbox-interest';
 import {
   maxInterval,
   scheduleBody,
@@ -85,7 +84,6 @@ interface Form {
     DayPipe,
     ModalComponent,
     CategoryLabelPipe,
-    InboxInterestComponent,
   ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -99,41 +97,6 @@ interface Form {
         <ng-icon name="lucidePlus" />{{ 'recurring.new' | translate }}
       </button>
     </app-page-header>
-
-    <app-inbox-interest />
-
-    @if ((expected.value() ?? []).length) {
-      <section
-        class="card mb-6 border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/5"
-      >
-        <h2 class="card-title !text-amber-700 dark:!text-amber-300">
-          <ng-icon name="lucideCalendarClock" class="!text-amber-600 dark:!text-amber-300" />{{
-            'recurring.pendingTitle' | translate
-          }}
-        </h2>
-        <ul class="divide-y divide-amber-100 dark:divide-amber-500/10">
-          @for (e of expected.value(); track e.id) {
-            <li class="flex flex-wrap items-center gap-3 py-2.5">
-              <span class="flex-1 text-sm font-medium">{{ e.name }}</span>
-              <span class="text-xs text-muted-foreground">{{ e.dueOn | day }}</span>
-              <input
-                hlmInput
-                class="num h-8 w-28 text-right"
-                inputmode="decimal"
-                [value]="e.amount"
-                #amt
-              />
-              <button hlmBtn variant="outline" size="sm" (click)="skip(e)">
-                <ng-icon name="lucideSkipForward" />{{ 'recurring.skip' | translate }}
-              </button>
-              <button hlmBtn size="sm" (click)="confirm(e, amt.value)">
-                <ng-icon name="lucideCheck" />{{ 'recurring.confirm' | translate }}
-              </button>
-            </li>
-          }
-        </ul>
-      </section>
-    }
 
     <section class="card overflow-x-auto !p-0">
       <table hlmTable>
@@ -563,10 +526,6 @@ export class RecurringComponent {
     params: () => this.events.version(),
     stream: () => this.api.recurring(),
   });
-  protected readonly expected = liveResource({
-    params: () => this.events.version(),
-    stream: () => this.api.expected(),
-  });
   protected readonly accounts = liveResource({ stream: () => this.api.accounts() });
   protected readonly categories = liveResource({ stream: () => this.api.categories() });
   protected readonly buckets = liveResource({ stream: () => this.api.buckets() });
@@ -783,22 +742,6 @@ export class RecurringComponent {
     }
   }
 
-  protected async confirm(e: Expected, amountText: string) {
-    try {
-      await firstValueFrom(
-        this.api.confirmExpected(e.id, { amount: parseAmount(amountText) ?? e.amount }),
-      );
-      this.events.bump();
-      this.toasts.show(this.i18n.instant('recurring.confirmed'));
-    } catch (err) {
-      this.toasts.error(err);
-    }
-  }
-
-  protected async skip(e: Expected) {
-    await this.run(this.api.skipExpected(e.id));
-  }
-
   protected async toggle(r: Recurring) {
     await this.run(r.isActive ? this.api.pauseRecurring(r.id) : this.api.resumeRecurring(r.id));
   }
@@ -807,7 +750,7 @@ export class RecurringComponent {
     await this.run(this.api.deleteRecurring(r.id));
   }
 
-  private async run(request: ReturnType<Api['skipExpected']>) {
+  private async run(request: ReturnType<Api['pauseRecurring']>) {
     try {
       await firstValueFrom(request);
       this.events.bump();

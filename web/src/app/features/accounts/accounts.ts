@@ -26,7 +26,6 @@ import { APP_ICONS, PAGE_ICONS } from '../../shared/icons';
 import { PageHeaderComponent } from '../../shared/page-header';
 import { EmptyStateComponent } from '../../shared/empty-state';
 import { StatusBadgeComponent } from '../../shared/status-badge';
-import { InboxInterestComponent } from '../inbox/inbox-interest';
 
 interface AccountForm {
   name: string;
@@ -92,7 +91,6 @@ export const canBeRestricted = (kind: AccountKind) =>
     PercentPipe,
     DayPipe,
     ModalComponent,
-    InboxInterestComponent,
   ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,8 +122,6 @@ export const canBeRestricted = (kind: AccountKind) =>
         </button>
       </div>
     </app-page-header>
-
-    <app-inbox-interest />
 
     <!-- Grouped: money you have, savings, investments, then what you owe. -->
     @for (g of groups(); track g.key; let first = $first) {

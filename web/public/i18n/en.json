@@ -259,7 +259,9 @@
   "stepBroker": "Connect a broker",
   "stepBrokerHint": "Optional — read-only Trading 212 or Interactive Brokers.",
   "done": "Done",
-  "pendingCount": "{{count}} pending"
+  "waiting": "{{count}} waiting for you",
+  "waitingHint": "Bank movements, recurring entries, interest and loan instalments to decide.",
+  "openInbox": "Open the inbox"
  },
  "monthly": {
   "debtRepaid": "Debt repaid",
@@ -372,7 +374,6 @@
   "subtitle": "Templates propose transactions; nothing is recorded until you confirm it.",
   "new": "New recurring",
   "edit": "Edit recurring",
-  "pendingTitle": "Waiting for confirmation",
   "confirm": "Confirm",
   "skip": "Skip",
   "confirmed": "Recorded",

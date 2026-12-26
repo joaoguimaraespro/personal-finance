@@ -60,6 +60,15 @@ describe('RecurringComponent', () => {
   const chips = () =>
     [...document.querySelectorAll('button.chip')].map((c) => c.textContent?.trim());
 
+  it('leaves what waits for confirmation to the inbox', async () => {
+    fixture = TestBed.createComponent(RecurringComponent);
+    await settle();
+
+    expect(http.match('/api/expected')).toHaveLength(0);
+    expect(http.match('/api/interest/pending')).toHaveLength(0);
+    expect(http.match('/api/recurring')).toHaveLength(1);
+  });
+
   it('offers only lasting people to share a recurring expense with', async () => {
     await open([person('p-1', 'Ana', false), person('p-2', 'Pessoa Exemplo', true)]);
 

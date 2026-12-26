@@ -259,7 +259,9 @@
   "stepBroker": "Liga uma corretora",
   "stepBrokerHint": "Opcional — Trading 212 ou Interactive Brokers, só leitura.",
   "done": "Feito",
-  "pendingCount": "{{count}} pendentes"
+  "waiting": "{{count}} à tua espera",
+  "waitingHint": "Movimentos bancários, recorrentes, juros e prestações por decidir.",
+  "openInbox": "Abrir a caixa de entrada"
  },
  "monthly": {
   "debtRepaid": "Dívida amortizada",
@@ -372,7 +374,6 @@
   "subtitle": "Os modelos propõem movimentos; nada é registado sem a tua confirmação.",
   "new": "Novo recorrente",
   "edit": "Editar recorrente",
-  "pendingTitle": "A aguardar confirmação",
   "confirm": "Confirmar",
   "skip": "Ignorar",
   "confirmed": "Registado",
