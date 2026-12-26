@@ -11,7 +11,7 @@ public sealed class TemporaryPeopleTests(ApiFactory factory)
 
     private static object Expense(Guid bank, params object[] shares) => new
     {
-        type = "Expense", occurredOn = "2054-02-05", amount = 30m, accountId = bank, categoryId = Subscriptions,
+        type = "Expense", occurredOn = "2058-04-05", amount = 30m, accountId = bank, categoryId = Subscriptions,
         description = "Jantar", shares,
     };
 
@@ -37,7 +37,7 @@ public sealed class TemporaryPeopleTests(ApiFactory factory)
         var person = (await PersonAsync(api, name)).GetProperty("id").GetGuid();
         async Task SettleAsync(decimal amount) => await ApiClient.EnsureAsync(await api.PostAsync(
             $"/api/sharing/{person}/settle",
-            new { direction = "received", accountId = intoAnAccount ? bank : (Guid?)null, amount, on = "2054-02-06" }));
+            new { direction = "received", accountId = intoAnAccount ? bank : (Guid?)null, amount, on = "2058-04-06" }));
 
         await SettleAsync(4m);
         (await ArchivedAsync(api, name)).ShouldBeFalse();
@@ -87,7 +87,7 @@ public sealed class TemporaryPeopleTests(ApiFactory factory)
         await api.CreateAsync("/api/transactions", Expense(bank, new { newPersonName = "Pessoa Reposta", amount = 10m }));
         var person = (await PersonAsync(api, "Pessoa Reposta")).GetProperty("id").GetGuid();
         var payment = await api.CreateAsync($"/api/sharing/{person}/settle",
-            new { direction = "received", accountId = bank, amount = 10m, on = "2054-02-06" });
+            new { direction = "received", accountId = bank, amount = 10m, on = "2058-04-06" });
         (await ArchivedAsync(api, "Pessoa Reposta")).ShouldBeTrue();
 
         (await api.Http.DeleteAsync($"/api/transactions/{payment}")).EnsureSuccessStatusCode();
@@ -104,7 +104,7 @@ public sealed class TemporaryPeopleTests(ApiFactory factory)
         await api.CreateAsync("/api/transactions", Expense(bank, new { personId = person, amount = 10m }));
 
         await ApiClient.EnsureAsync(await api.PostAsync($"/api/sharing/{person}/settle",
-            new { direction = "received", accountId = bank, amount = 10m, on = "2054-02-06" }));
+            new { direction = "received", accountId = bank, amount = 10m, on = "2058-04-06" }));
 
         (await ArchivedAsync(api, "Pessoa Permanente")).ShouldBeFalse();
     }
