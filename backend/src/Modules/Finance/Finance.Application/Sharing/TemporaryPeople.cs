@@ -15,10 +15,18 @@ public static class TemporaryPeople
     public static async Task SyncAsync(IFinanceDb db, Guid transactionId, IEnumerable<Guid?> accountIds,
         DateTimeOffset now, CancellationToken ct)
     {
+        var sharing = await db.Transactions.IgnoreQueryFilters().Where(t => t.SharedFromId == transactionId)
+            .Select(t => (Guid?)t.AccountId).ToListAsync(ct);
+        await SyncAsync(db, accountIds.Concat(sharing), now, ct);
+    }
+
+    /// <summary>Archives or restores the temporary people among <paramref name="accountIds"/>.</summary>
+    public static async Task SyncAsync(IFinanceDb db, IEnumerable<Guid?> accountIds, DateTimeOffset now,
+        CancellationToken ct)
+    {
         var ids = accountIds.OfType<Guid>().Distinct().ToList();
         var people = await db.Accounts
-            .Where(a => a.Kind == AccountKind.Person && a.IsTemporary && (ids.Contains(a.Id) ||
-                db.Transactions.IgnoreQueryFilters().Any(t => t.SharedFromId == transactionId && t.AccountId == a.Id)))
+            .Where(a => a.Kind == AccountKind.Person && a.IsTemporary && ids.Contains(a.Id))
             .ToListAsync(ct);
         if (people.Count == 0)
         {

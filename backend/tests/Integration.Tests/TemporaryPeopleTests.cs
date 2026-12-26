@@ -96,6 +96,40 @@ public sealed class TemporaryPeopleTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Deleting_the_account_that_paid_archives_them()
+    {
+        var api = await factory.OwnerAsync();
+        var bank = await BankAsync(api, "Throwaway bank");
+        await api.CreateAsync("/api/transactions", Expense(bank, new { newPersonName = "Pessoa Sem Conta", amount = 10m }));
+        (await ArchivedAsync(api, "Pessoa Sem Conta")).ShouldBeFalse();
+
+        (await api.Http.DeleteAsync($"/api/accounts/{bank}")).EnsureSuccessStatusCode();
+
+        var person = await PersonAsync(api, "Pessoa Sem Conta");
+        person.GetProperty("balance").GetDecimal().ShouldBe(0m);
+        person.GetProperty("archived").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Deleting_the_account_that_received_the_payment_brings_them_back()
+    {
+        var api = await factory.OwnerAsync();
+        var paying = await BankAsync(api, "Paying bank");
+        var receiving = await BankAsync(api, "Receiving bank");
+        await api.CreateAsync("/api/transactions", Expense(paying, new { newPersonName = "Pessoa Devolvida", amount = 10m }));
+        var person = (await PersonAsync(api, "Pessoa Devolvida")).GetProperty("id").GetGuid();
+        await ApiClient.EnsureAsync(await api.PostAsync($"/api/sharing/{person}/settle",
+            new { direction = "received", accountId = receiving, amount = 10m, on = "2058-04-06" }));
+        (await ArchivedAsync(api, "Pessoa Devolvida")).ShouldBeTrue();
+
+        (await api.Http.DeleteAsync($"/api/accounts/{receiving}")).EnsureSuccessStatusCode();
+
+        var after = await PersonAsync(api, "Pessoa Devolvida");
+        after.GetProperty("balance").GetDecimal().ShouldBe(10m);
+        after.GetProperty("archived").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_permanent_person_at_zero_stays_active()
     {
         var api = await factory.OwnerAsync();

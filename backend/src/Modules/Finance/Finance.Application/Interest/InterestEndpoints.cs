@@ -129,7 +129,6 @@ public static class InterestEndpoints
                                                   (x.M.Year < current.Year ||
                                                    (x.M.Year == current.Year && x.M.Month < current.Month)))
                 .OrderBy(x => x.M.Year).ThenBy(x => x.M.Month).ThenBy(x => x.A.Name)
-                .Take(200)
                 .ToListAsync(ct);
             return Results.Ok(rows.Select(ToDto));
         });

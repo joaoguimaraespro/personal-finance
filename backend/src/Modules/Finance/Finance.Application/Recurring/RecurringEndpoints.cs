@@ -117,6 +117,9 @@ public sealed record ConfirmExpectedRequest(decimal? Amount, DateOnly? OccurredO
 
 public static class RecurringEndpoints
 {
+    /// <summary>Confirmed or skipped proposals returned at most; the pending ones are always complete.</summary>
+    public const int MaxResolved = 200;
+
     public static readonly Error NotFound = Error.NotFound("Recurring.NotFound", "Recurring transaction not found.");
     public static readonly Error ExpectedNotFound = Error.NotFound("Expected.NotFound", "Expected transaction not found.");
     public static readonly Error AlreadyResolved = Error.Conflict("Expected.Resolved", "Already confirmed or skipped.");
@@ -177,14 +180,14 @@ public static class RecurringEndpoints
 
         expected.MapGet("/", async (IFinanceDb db, ExpectedStatus? status, CancellationToken ct) =>
         {
-            var rows = await (
-                    from e in db.ExpectedTransactions.AsNoTracking()
-                    join r in db.RecurringTransactions on e.RecurringTransactionId equals r.Id
-                    where e.Status == (status ?? ExpectedStatus.Pending)
-                    orderby e.DueOn
-                    select new { e, r })
-                .Take(200)
-                .ToListAsync(ct);
+            var wanted = status ?? ExpectedStatus.Pending;
+            var query =
+                from e in db.ExpectedTransactions.AsNoTracking()
+                join r in db.RecurringTransactions on e.RecurringTransactionId equals r.Id
+                where e.Status == wanted
+                orderby e.DueOn
+                select new { e, r };
+            var rows = await (wanted == ExpectedStatus.Pending ? query : query.Take(MaxResolved)).ToListAsync(ct);
             return Results.Ok(rows.Select(x => new ExpectedDto(x.e.Id, x.r.Id, x.r.Name, x.r.Type, x.e.DueOn,
                 x.e.Amount, x.e.Currency, x.e.Status, x.e.TransactionId,
                 x.r.SplitLinesFor(x.e.Amount)?.Select(l => new RecurringSplitDto(l.CategoryId, l.Amount, l.Note))
