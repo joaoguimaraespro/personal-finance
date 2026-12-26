@@ -6,8 +6,14 @@ using SharedKernel;
 
 namespace Finance.Application.Transactions;
 
-/// <summary>A person's part of a shared expense, in the expense's currency.</summary>
-public sealed record ShareRequest(Guid PersonId, decimal Amount);
+/// <summary>
+/// A person's part of a shared expense, in the expense's currency: someone already known (<paramref name="PersonId"/>)
+/// or a name typed while sharing, never both.
+/// </summary>
+public sealed record ShareRequest(Guid? PersonId, decimal Amount, string? NewPersonName = null)
+{
+    internal bool NamesOnePerson => PersonId is null != string.IsNullOrWhiteSpace(NewPersonName);
+}
 
 /// <summary>A share as shown on its expense.</summary>
 public sealed record ShareDto(Guid TransactionId, Guid PersonId, string PersonName, decimal Amount);
@@ -53,13 +59,13 @@ public static class TransactionShares
             return ShareErrors.NotShareable;
         }
 
-        var ids = shares.Select(s => s.PersonId).ToList();
-        var people = await db.Accounts.AsNoTracking()
-            .CountAsync(a => ids.Contains(a.Id) && a.Kind == AccountKind.Person && (a.ArchivedAtUtc == null ||
-                expenseId != null && db.Transactions.Any(t => t.SharedFromId == expenseId && t.AccountId == a.Id)), ct);
-        if (ids.Distinct().Count() != ids.Count || people != ids.Count)
+        var alreadySharing = expenseId is null
+            ? []
+            : await db.Transactions.Where(t => t.SharedFromId == expenseId).Select(t => t.AccountId).ToListAsync(ct);
+        var matched = SharePeople.Match(shares, await SharePeople.CandidatesAsync(db, shares, ct), alreadySharing);
+        if (matched.IsFailure)
         {
-            return ShareErrors.InvalidPerson;
+            return matched.Error;
         }
 
         return shares.Any(s => s.Amount <= 0 || decimal.Round(s.Amount, 2) != s.Amount) ||
@@ -71,12 +77,14 @@ public static class TransactionShares
     /// <summary>
     /// Brings the shares of <paramref name="expense"/> in line: with <paramref name="wanted"/> they become exactly
     /// those; without, the current ones keep their amounts and follow the expense's day, category and currency.
+    /// A typed name with no match becomes a temporary person, saved together with the expense.
     /// </summary>
     public static async Task<Error?> SyncAsync(IFinanceDb db, Transaction expense, IReadOnlyList<ShareRequest>? wanted,
         DateTimeOffset now, CancellationToken ct)
     {
         var current = await db.Transactions.Where(t => t.SharedFromId == expense.Id).ToListAsync(ct);
-        var target = wanted ?? current.Select(s => new ShareRequest(s.AccountId, s.OriginalAmount)).ToList();
+        var target = wanted?.Select(s => (s.PersonId, s.Amount)).ToList() ??
+                     current.Select(s => (PersonId: (Guid?)s.AccountId, Amount: s.OriginalAmount)).ToList();
         if (target.Count > 0 && (expense.Type != TransactionType.Expense || expense.IsRefund || expense.IsSplit ||
                                  target.Sum(s => s.Amount) > expense.OriginalAmount))
         {
@@ -85,16 +93,27 @@ public static class TransactionShares
                 : ShareErrors.NotShareable;
         }
 
+        if (wanted is not null && wanted.Any(s => s.PersonId is null))
+        {
+            var resolved = await ResolveNamesAsync(db, expense, wanted, current, ct);
+            if (resolved.IsFailure)
+            {
+                return resolved.Error;
+            }
+
+            target = resolved.Value;
+        }
+
         foreach (var share in current.Where(s => target.All(w => w.PersonId != s.AccountId)))
         {
             share.SoftDelete(now);
         }
 
-        foreach (var w in target)
+        foreach (var (personId, amount) in target)
         {
-            if (current.FirstOrDefault(s => s.AccountId == w.PersonId) is { } existing)
+            if (current.FirstOrDefault(s => s.AccountId == personId) is { } existing)
             {
-                if (existing.UpdateShare(expense, w.Amount) is { IsFailure: true } failed)
+                if (existing.UpdateShare(expense, amount) is { IsFailure: true } failed)
                 {
                     return failed.Error;
                 }
@@ -102,7 +121,7 @@ public static class TransactionShares
                 continue;
             }
 
-            var created = Transaction.CreateShare(expense, w.PersonId, w.Amount);
+            var created = Transaction.CreateShare(expense, personId!.Value, amount);
             if (created.IsFailure)
             {
                 return created.Error;
@@ -112,5 +131,35 @@ public static class TransactionShares
         }
 
         return null;
+    }
+
+    private static async Task<Result<List<(Guid? PersonId, decimal Amount)>>> ResolveNamesAsync(IFinanceDb db,
+        Transaction expense, IReadOnlyList<ShareRequest> wanted, IReadOnlyList<Transaction> current, CancellationToken ct)
+    {
+        var matched = SharePeople.Match(wanted, await SharePeople.CandidatesAsync(db, wanted, ct),
+            current.Select(s => s.AccountId).ToList());
+        if (matched.IsFailure)
+        {
+            return matched.Error;
+        }
+
+        var shares = new List<(Guid? PersonId, decimal Amount)>();
+        foreach (var match in matched.Value)
+        {
+            var person = match.Person;
+            if (person is null)
+            {
+                person = Account.CreateTemporaryPerson(match.NewName!, Currency.Base, expense.OccurredOn);
+                db.Accounts.Add(person);
+            }
+            else if (current.All(s => s.AccountId != person.Id))
+            {
+                person.Restore();
+            }
+
+            shares.Add((person.Id, match.Amount));
+        }
+
+        return shares;
     }
 }

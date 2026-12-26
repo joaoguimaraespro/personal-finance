@@ -52,7 +52,15 @@ import {
   startSplit,
   toSplitRequests,
 } from '../../shared/split-lines';
-import { equalShares, ownerPart, shareError, shareablePeople } from '../../shared/share-lines';
+import {
+  SharePerson,
+  equalShares,
+  ownerPart,
+  personForName,
+  shareError,
+  shareablePeople,
+  toShareRequests,
+} from '../../shared/share-lines';
 
 export { parseAmount, parseDecimal } from '../../shared/parse-amount';
 
@@ -456,6 +464,37 @@ const BUCKET_FOR_KIND: Record<InvestmentAssetKind, string> = {
                   </button>
                 }
               </div>
+              <div class="mt-3">
+                <label class="label" for="qa-share-name">{{ 'tx.shareName' | translate }}</label>
+                <div class="flex gap-2">
+                  <input
+                    id="qa-share-name"
+                    hlmInput
+                    class="min-w-0 flex-1"
+                    maxlength="80"
+                    autocomplete="off"
+                    [placeholder]="'tx.shareNamePlaceholder' | translate"
+                    [value]="typedName()"
+                    (input)="typedName.set($any($event.target).value)"
+                    (keydown.enter)="$event.preventDefault(); addTypedPerson()"
+                  />
+                  <button
+                    type="button"
+                    hlmBtn
+                    variant="outline"
+                    data-testid="qa-share-add"
+                    [disabled]="!typedName().trim()"
+                    (click)="addTypedPerson()"
+                  >
+                    <ng-icon name="lucidePlus" />{{ 'tx.shareAdd' | translate }}
+                  </button>
+                </div>
+                @if (newPeople().length) {
+                  <p class="text-muted-foreground mt-1 text-xs">
+                    {{ 'tx.shareOneOff' | translate }}
+                  </p>
+                }
+              </div>
               <div
                 class="segmented mt-3 text-xs"
                 role="group"
@@ -675,14 +714,17 @@ export class QuickAddComponent {
     (this.accounts.value() ?? []).filter((a) => a.isManual && !a.archived),
   );
   private readonly sharing = liveResource({
-    params: () => this.active() || undefined,
+    params: () => (this.active() ? { version: this.events.version() } : undefined),
     stream: () => this.api.sharing(),
   });
   /** The people sharing the expense being edited, kept even if archived or the list is still loading. */
   private readonly expensePeople = signal<TransactionShare[]>([]);
-  protected readonly people = computed(() =>
-    shareablePeople(this.sharing.value()?.people ?? [], this.expensePeople()),
-  );
+  protected readonly newPeople = signal<SharePerson[]>([]);
+  protected readonly typedName = signal('');
+  protected readonly people = computed(() => [
+    ...shareablePeople(this.sharing.value()?.people ?? [], this.expensePeople()),
+    ...this.newPeople(),
+  ]);
   protected readonly selectedPeople = computed(() =>
     this.people().filter((p) => this.sharePeople().includes(p.id)),
   );
@@ -692,8 +734,8 @@ export class QuickAddComponent {
       this.type() === 'Expense' &&
       !this.splitMode() &&
       !this.isRefund() &&
-      this.people().length > 0 &&
-      this.people().every((p) => p.id !== this.accountId()),
+      this.people().every((p) => p.id !== this.accountId()) &&
+      !(this.accounts.value() ?? []).some((a) => a.id === this.accountId() && a.kind === 'Person'),
   );
   protected readonly shares = computed(() => {
     const amount = this.parsedAmount() ?? 0;
@@ -717,6 +759,15 @@ export class QuickAddComponent {
     this.sharePeople.update((ids) =>
       ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
     );
+  }
+
+  protected addTypedPerson() {
+    const person = personForName(this.people(), this.typedName());
+    if (!person) return;
+    if (!this.people().some((p) => p.id === person.id))
+      this.newPeople.update((added) => [...added, person]);
+    if (!this.sharePeople().includes(person.id)) this.togglePerson(person.id);
+    this.typedName.set('');
   }
 
   /** Switching to amounts starts from the equal split, to adjust. */
@@ -836,6 +887,8 @@ export class QuickAddComponent {
           ).every((e, i) => e.amount === shares[i].amount);
         this.hadShares.set(shares.length > 0);
         this.expensePeople.set(shares);
+        this.newPeople.set([]);
+        this.typedName.set('');
         this.shareMode.set(shares.length > 0);
         this.sharePeople.set(shares.map((x) => x.personId));
         this.shareEqual.set(shares.length === 0 || equal);
@@ -1097,6 +1150,7 @@ export class QuickAddComponent {
     }
     const sharing = this.canShare() && this.shareMode();
     if (sharing) {
+      this.addTypedPerson();
       const problem = shareError(amount, this.shares());
       if (problem) {
         this.error.set(this.i18n.instant('tx.errors.share.' + problem));
@@ -1127,7 +1181,11 @@ export class QuickAddComponent {
       notes: this.notes() || null,
       asset,
       // null keeps an edited expense's shares as they are only if it never had any.
-      shares: sharing ? this.shares() : this.hadShares() ? [] : null,
+      shares: sharing
+        ? toShareRequests(this.shares(), this.newPeople())
+        : this.hadShares()
+          ? []
+          : null,
     };
 
     this.saving.set(true);
@@ -1193,6 +1251,8 @@ export class QuickAddComponent {
     this.shareAmounts.set({});
     this.hadShares.set(false);
     this.expensePeople.set([]);
+    this.newPeople.set([]);
+    this.typedName.set('');
     this.splitMode.set(false);
     this.splitLines.set([]);
     // untracked: reset runs inside the open/edit effect, which must not re-run when the nature changes.

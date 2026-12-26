@@ -27,7 +27,8 @@ public sealed record AccountDto(
     bool Archived,
     AccountInterestDto? Interest = null,
     Guid? AllocationBucketId = null,
-    bool RestrictedUse = false);
+    bool RestrictedUse = false,
+    bool IsTemporary = false);
 
 /// <summary>Which allocation bucket a broker account's synced deposits count towards (null: none).</summary>
 public sealed record SetAllocationBucketRequest(Guid? BucketId);
@@ -248,7 +249,7 @@ public static class AccountEndpoints
         a.Name, a.Kind, a.Currency, a.Institution, Mask(a.Identifier), a.OpeningBalance, a.OpeningBalanceOn, balance,
         a.IsManual, a.IsLiability, a.ArchivedAtUtc is not null,
         interest ?? (a.SupportsInterest ? new AccountInterestDto(null, null, null, a.InterestPayout, 0, 0, 0) : null),
-        a.AllocationBucketId, a.RestrictedUse);
+        a.AllocationBucketId, a.RestrictedUse, a.IsTemporary);
 
     /// <summary>Current rate and this year's interest (real + estimated) for every account that can earn interest.</summary>
     public static async Task<Dictionary<Guid, AccountInterestDto>> InterestSummariesAsync(IFinanceDb db,

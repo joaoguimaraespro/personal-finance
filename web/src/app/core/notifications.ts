@@ -55,10 +55,16 @@ const BROWSER_KEY = 'pf.notifications.browser';
 /** Upper bound for the remembered ids; resolved items are pruned anyway. */
 const MAX_SEEN = 500;
 
-/** How many bank movements wait in the inbox, from its notification (0 when there is none). */
+const INBOX_KINDS: ReadonlySet<NotificationKind> = new Set([
+  'RecurringDue',
+  'InterestToReconcile',
+  'LoanInstalmentDue',
+]);
+
+/** How many decisions wait in the inbox: bank movements, recurring entries, interest and loan instalments. */
 export function inboxCount(items: readonly NotificationItem[]): number {
-  const inbox = items.find((i) => i.kind === 'InboxItems');
-  return inbox ? Number(inbox.args['count'] ?? 0) : 0;
+  const bank = items.find((i) => i.kind === 'InboxItems');
+  return Number(bank?.args['count'] ?? 0) + items.filter((i) => INBOX_KINDS.has(i.kind)).length;
 }
 
 /**
@@ -176,7 +182,7 @@ export class Notifications {
   readonly busy = signal<ReadonlySet<string>>(new Set());
   readonly unseen = computed(() => unseenItems(this.items(), this.seen()));
   readonly unseenCount = computed(() => this.unseen().length);
-  /** Bank movements waiting in the inbox, for the menu badge. */
+  /** Decisions waiting in the inbox, for the menu badge. */
   readonly inboxCount = computed(() => inboxCount(this.items()));
   readonly hasError = computed(() => this.items().some((i) => i.severity === 'Error'));
   /** Opt-in: a system notification when a new item arrives while the tab is open but not focused. */
