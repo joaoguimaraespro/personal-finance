@@ -36,3 +36,7 @@ Synthetic names only. Every new string in `web/public/i18n/en.json` and `web/pub
 ## Inspection round 1
 
 - [x] T013 [@dotnet] [US2] Keep one-off people through a JSON backup: write `isTemporary` for each account in the export and restore it on import in `backend/src/Modules/Exports/Exports.Application/JsonArchive.cs` (an archive without the field restores people as permanent, as before), and restore an archived account as archived, with tests in `backend/tests/Integration.Tests/JsonArchiveBankTests.cs`. Acceptance: exporting a one-off person who owes 4 and importing into an empty instance gives a one-off person who owes 4; an archived one-off person comes back archived and is not listed in Sharing; an older archive without `isTemporary` still imports (FR-003, FR-004).
+
+## CI round 2 (PR #163, E2E job)
+
+- [ ] T014 In `web/e2e/bank-inbox.spec.ts`, before the step "the rules list shows the category chosen last" opens the Rules page, wait out the API's per-minute limit with the existing back-off `get` helper at the top of the same file (one `get` of `/api/inbox/rules` through it), because the larger Inbox now makes CI's two parallel E2E tests cross 600 requests a minute and the Rules page got 429s ("The rules could not be loaded"). Acceptance: the step's assertions are unchanged (2 rules, the coffee rule shows Restaurants); `npx playwright test --list` still lists the test; no other test changes.
