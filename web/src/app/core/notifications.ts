@@ -55,9 +55,13 @@ const BROWSER_KEY = 'pf.notifications.browser';
 /** Upper bound for the remembered ids; resolved items are pruned anyway. */
 const MAX_SEEN = 500;
 
-const INBOX_KINDS: ReadonlySet<NotificationKind> = new Set(['RecurringDue', 'InterestToReconcile']);
+const INBOX_KINDS: ReadonlySet<NotificationKind> = new Set([
+  'RecurringDue',
+  'InterestToReconcile',
+  'LoanInstalmentDue',
+]);
 
-/** How many decisions wait in the inbox: bank movements, recurring entries due and interest months. */
+/** How many decisions wait in the inbox: bank movements, recurring entries, interest and loan instalments. */
 export function inboxCount(items: readonly NotificationItem[]): number {
   const bank = items.find((i) => i.kind === 'InboxItems');
   return Number(bank?.args['count'] ?? 0) + items.filter((i) => INBOX_KINDS.has(i.kind)).length;

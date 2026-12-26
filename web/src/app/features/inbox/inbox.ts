@@ -28,6 +28,7 @@ import { SelectComponent, SelectOption } from '../../shared/select';
 import { StatusBadgeComponent, StatusTone } from '../../shared/status-badge';
 import { InboxInterestComponent } from './inbox-interest';
 import { InboxLoadErrorComponent } from './inbox-load-error';
+import { InboxLoansComponent } from './inbox-loans';
 import { InboxRecurringComponent } from './inbox-recurring';
 
 const SOURCE_BADGES: Record<SuggestionSource, { tone: StatusTone; icon: string }> = {
@@ -44,7 +45,7 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
 /**
  * Booked bank movements wait here until the owner confirms them (a new transaction), links them to a transaction
  * typed by hand, or ignores them. Nothing in this list counts in reports, budgets or balances. The tab to review
- * also gathers the other decisions that wait: recurring entries and interest months.
+ * also gathers the other decisions that wait: recurring entries, interest months and loan instalments.
  */
 @Component({
   selector: 'app-inbox',
@@ -55,6 +56,7 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
     SelectComponent,
     InboxInterestComponent,
     InboxLoadErrorComponent,
+    InboxLoansComponent,
     InboxRecurringComponent,
     HlmButtonImports,
     HlmInputImports,
@@ -103,6 +105,7 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
     @if (list() === 'New') {
       <app-inbox-recurring />
       <app-inbox-interest />
+      <app-inbox-loans />
     }
 
     @if (inbox.error()) {
@@ -340,10 +343,13 @@ export class InboxComponent {
 
   private readonly recurring = viewChild(InboxRecurringComponent);
   private readonly interest = viewChild(InboxInterestComponent);
+  private readonly loans = viewChild(InboxLoansComponent);
   protected readonly nothingElseWaits = computed(
     () =>
       this.list() !== 'New' ||
-      [this.recurring(), this.interest()].every((section) => section?.isEmpty() ?? false),
+      [this.recurring(), this.interest(), this.loans()].every(
+        (section) => section?.isEmpty() ?? false,
+      ),
   );
 
   protected readonly categoryOptions = computed<Partial<Record<string, SelectOption[]>>>(() => {

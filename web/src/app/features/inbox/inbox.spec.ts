@@ -106,6 +106,27 @@ const interestMonth: InterestMonth = {
   actualAmount: null,
 };
 
+function instalment(loan: string, number: number, amount = 197.02): NotificationItem {
+  return {
+    id: `loan:${loan}:${number}`,
+    kind: 'LoanInstalmentDue',
+    severity: 'Warning',
+    date: '2026-12-24',
+    link: `/loans/${loan}`,
+    targetId: loan,
+    args: {
+      name: `Crédito ${loan}`,
+      number,
+      amount,
+      interest: 41.63,
+      capital: 155.39,
+      currency: 'EUR',
+      overdue: true,
+    },
+    actions: ['confirm', 'skip'],
+  };
+}
+
 interface Waiting {
   expected?: Expected[];
   interest?: InterestMonth[];
@@ -515,11 +536,65 @@ describe('InboxComponent', () => {
     });
   });
 
+  describe('loan instalments section', () => {
+    const loanRow = (id: string) => el().querySelector<HTMLElement>(`[data-instalment="${id}"]`);
+    const due = (...items: NotificationItem[]) => TestBed.inject(Notifications).items.set(items);
+
+    it('lists each instalment due with its loan, number, date and amount', async () => {
+      const i18n = TestBed.inject(TranslateService);
+      i18n.setTranslation('en', { inbox: { instalment: 'Instalment {{number}}' } });
+      i18n.use('en');
+      due(instalment('car', 7), instalment('house', 31, 421.6));
+      await open([]);
+
+      expect(el().textContent).toContain('inbox.sections.loans');
+      const car = loanRow('loan:car:7')?.textContent;
+      expect(car).toContain('Crédito car');
+      expect(car).toContain('Instalment 7');
+      expect(car).toContain('24');
+      expect(car).toContain('197');
+      expect(loanRow('loan:house:31')?.textContent).toContain('421');
+      expect(el().textContent).not.toContain('inbox.empty.New');
+    });
+
+    it('books an instalment and lowers the badge by one', async () => {
+      due(instalment('car', 7), instalment('house', 31));
+      await open([]);
+      const notifications = TestBed.inject(Notifications);
+      expect(notifications.inboxCount()).toBe(2);
+
+      button(loanRow('loan:car:7'), 'loans.book').click();
+      await settle();
+
+      const req = http.expectOne('/api/loans/car/instalments/7/book');
+      expect(req.request.method).toBe('POST');
+      req.flush(null);
+      await respondList('New', []);
+      expect(loanRow('loan:car:7')).toBeNull();
+      expect(loanRow('loan:house:31')).not.toBeNull();
+      expect(notifications.inboxCount()).toBe(1);
+    });
+
+    it('skips an instalment, and hides when none is left', async () => {
+      due(instalment('car', 7));
+      await open([]);
+
+      button(loanRow('loan:car:7'), 'loans.skip').click();
+      await settle();
+
+      http.expectOne('/api/loans/car/instalments/7/skip').flush(null);
+      await respondList('New', []);
+      expect(el().querySelector('[data-section="loans"]')).toBeNull();
+      expect(el().textContent).toContain('inbox.empty.New');
+    });
+  });
+
   it('hides the sections that have nothing', async () => {
     await open(waiting);
 
     expect(el().querySelector('[data-section^="recurring"]')).toBeNull();
     expect(el().querySelector('[data-section="interest"]')).toBeNull();
+    expect(el().querySelector('[data-section="loans"]')).toBeNull();
     expect(el().textContent).not.toContain('inbox.empty.New');
   });
 

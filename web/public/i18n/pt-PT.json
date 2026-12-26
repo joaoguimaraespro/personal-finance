@@ -1524,8 +1524,10 @@
   "sections": {
    "recurring": "Recorrentes por confirmar",
    "upcoming": "A seguir",
+   "loans": "Prestações de empréstimos",
    "bank": "Movimentos bancários"
   },
+  "instalment": "Prestação {{number}}",
   "subtitle": "Tudo o que espera pela sua decisão, num só lugar. Os movimentos bancários e os recorrentes só contam depois de os confirmar.",
   "confirmAll": "Confirmar todos os sugeridos",
   "tabs": {

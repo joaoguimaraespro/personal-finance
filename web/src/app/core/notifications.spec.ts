@@ -55,6 +55,12 @@ describe('notification seen logic', () => {
 describe('inbox badge', () => {
   const bank = item('inbox:x', { kind: 'InboxItems', args: { count: 2 }, actions: [] });
   const interest = item('interest:m1', { kind: 'InterestToReconcile', actions: ['confirm'] });
+  const instalment = item('loan:l1:7', { kind: 'LoanInstalmentDue' });
+
+  it('counts each loan instalment due', () => {
+    expect(inboxCount([bank, item('recurring:a'), interest, instalment])).toBe(5);
+    expect(inboxCount([instalment, item('loan:l2:1', { kind: 'LoanInstalmentDue' })])).toBe(2);
+  });
 
   it('adds up bank movements, recurring entries due and interest months', () => {
     expect(inboxCount([bank, item('recurring:a'), interest])).toBe(4);

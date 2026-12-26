@@ -1524,8 +1524,10 @@
   "sections": {
    "recurring": "Recurring to confirm",
    "upcoming": "Coming up",
+   "loans": "Loan instalments",
    "bank": "Bank movements"
   },
+  "instalment": "Instalment {{number}}",
   "subtitle": "Everything waiting for your decision, in one place. Bank movements and recurring entries only count once you confirm them.",
   "confirmAll": "Confirm all suggested",
   "tabs": {
