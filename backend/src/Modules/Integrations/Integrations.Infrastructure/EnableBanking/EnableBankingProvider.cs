@@ -13,6 +13,8 @@ internal sealed class EnableBankingProvider(EnableBankingClient client) : IBankP
     private const string PersonalAccounts = "personal";
     private const string Booked = "BOOK";
     private const string Credit = "CRDT";
+    private const string Longest = "longest";
+    private const string LongestKeyPrefix = Longest + ":";
     private const int IbanSuffixLength = 4;
     private const int SecondsPerDay = 86_400;
 
@@ -74,12 +76,42 @@ internal sealed class EnableBankingProvider(EnableBankingClient client) : IBankP
             .ToList();
     }
 
+    /// <summary>
+    /// Asks from <paramref name="from"/> on; when the bank shares less history than that, reads from the oldest day it
+    /// allows. The continuation key remembers which of the two is being paged.
+    /// </summary>
     public async Task<BankTransactionPage> GetTransactionsAsync(string sessionId, string accountId, DateOnly from,
+        string? continuationKey, CancellationToken ct)
+    {
+        if (continuationKey?.StartsWith(LongestKeyPrefix, StringComparison.Ordinal) == true)
+        {
+            return await ReadLongestAsync(accountId, from, continuationKey[LongestKeyPrefix.Length..], ct);
+        }
+
+        try
+        {
+            return await ReadPageAsync(accountId, from, strategy: null, continuationKey, ct);
+        }
+        catch (TransactionsPeriodRefusedException)
+        {
+            return await ReadLongestAsync(accountId, from, continuationKey: null, ct);
+        }
+    }
+
+    private async Task<BankTransactionPage> ReadLongestAsync(string accountId, DateOnly from, string? continuationKey,
+        CancellationToken ct)
+    {
+        var page = await ReadPageAsync(accountId, from, Longest, continuationKey, ct);
+        return page.ContinuationKey is { } next ? page with { ContinuationKey = LongestKeyPrefix + next } : page;
+    }
+
+    private async Task<BankTransactionPage> ReadPageAsync(string accountId, DateOnly from, string? strategy,
         string? continuationKey, CancellationToken ct)
     {
         var page = await client.GetAsync<TransactionList>(
             $"/accounts/{EnableBankingClient.Segment(accountId)}/transactions" + EnableBankingClient.Query(
-                ("date_from", EnableBankingClient.Day(from)), ("continuation_key", continuationKey)), ct);
+                ("date_from", EnableBankingClient.Day(from)), ("strategy", strategy),
+                ("continuation_key", continuationKey)), ct);
         var booked = (page.Transactions ?? [])
             .Where(t => t.Status == Booked && ParseDay(t.BookingDate ?? t.ValueDate) is not null)
             .Select(ToTransaction)
