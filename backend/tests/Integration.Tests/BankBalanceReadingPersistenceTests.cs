@@ -87,10 +87,19 @@ public sealed class BankBalanceReadingPersistenceTests(ApiFactory factory)
         await using (var before = NewContext())
         {
             await before.GetService<IMigrator>().MigrateAsync(MigrationBeforeReadings);
-            var account = NewAccount("Seeded bank");
-            seeded = account.Id;
-            before.Accounts.Add(account);
-            await before.SaveChangesAsync();
+            await using (var seed = new Npgsql.NpgsqlConnection(server.GetConnectionString()))
+            {
+                await seed.OpenAsync();
+                await using var insert = new Npgsql.NpgsqlCommand(
+                    """
+                    INSERT INTO finance.accounts (id, name, kind, currency, opening_balance, opening_balance_on,
+                        interest_payout, restricted_use, created_at_utc, updated_at_utc)
+                    VALUES (@id, 'Seeded bank', 'Bank', 'EUR', 0, '2026-01-01', 'Monthly', false, now(), now())
+                    """, seed);
+                insert.Parameters.AddWithValue("id", seeded);
+                await insert.ExecuteNonQueryAsync();
+            }
+
             await before.Database.MigrateAsync();
         }
 
