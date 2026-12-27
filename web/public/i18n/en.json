@@ -91,7 +91,8 @@
   "Transfer": "Transfer",
   "Savings": "Savings",
   "InvestmentContribution": "Buy",
-  "InvestmentSale": "Sell"
+  "InvestmentSale": "Sell",
+  "BalanceAdjustment": "Balance adjustment"
  },
  "flow": {
   "Everyday": "Everyday",
@@ -444,6 +445,11 @@
   "howProgressAccount": "Progress is this account's balance — transfers, savings and interest included. Investments never count towards goals."
  },
  "accounts": {
+  "bankBalanceOn": "Bank balance on {{date}}",
+  "recordsDifference": "Difference vs your records: {{amount}}",
+  "adjust": "Adjust",
+  "adjustAsk": "Book a balance adjustment of {{amount}} on {{date}} in {{name}}? Your records will then match the bank. It counts in no income, expense, budget or report, and you can delete it later.",
+  "adjusted": "Balance adjustment booked.",
   "restricted": "Restricted-use balance",
   "restrictedHint": "Money that can only be spent on one thing (meal card, flexible benefits). Net worth shows it apart from money that can pay anything.",
   "restrictedBadge": "restricted",

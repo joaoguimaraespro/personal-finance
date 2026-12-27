@@ -13,6 +13,9 @@ public enum TransactionType
 
     /// <summary>Money coming back from an investment (asset sold). Counts as negative investment, never as income.</summary>
     InvestmentSale = 5,
+
+    /// <summary>Brings an account's records to what the bank reports. Counts in that account's balance only.</summary>
+    BalanceAdjustment = 6,
 }
 
 /// <summary>
@@ -33,7 +36,8 @@ public static class TransactionTypes
     public static readonly IReadOnlyList<TransactionType> Investment =
         [TransactionType.InvestmentContribution, TransactionType.InvestmentSale];
 
-    public static readonly IReadOnlyList<TransactionType> Movement = [TransactionType.Transfer, TransactionType.Savings];
+    public static readonly IReadOnlyList<TransactionType> Movement =
+        [TransactionType.Transfer, TransactionType.Savings, TransactionType.BalanceAdjustment];
 
     public static TransactionFlow FlowOf(TransactionType type) => type switch
     {
@@ -130,6 +134,9 @@ public sealed class Transaction : Entity, IAuditable, ISoftDeletable
     /// </summary>
     public bool FromOutside { get; private set; }
 
+    /// <summary>A balance adjustment that raises its account's balance; when false it lowers it.</summary>
+    public bool RaisesBalance { get; private set; }
+
     /// <summary>Instrument details, only on investment entries and optional (older entries have none).</summary>
     public InvestmentAssetKind? AssetKind { get; private set; }
     public string? AssetSymbol { get; private set; }
@@ -185,7 +192,30 @@ public sealed class Transaction : Entity, IAuditable, ISoftDeletable
         return applied.IsSuccess ? transaction : Result.Failure<Transaction>(applied.Error);
     }
 
-    public Result Update(TransactionDraft draft) => Apply(draft);
+    public Result Update(TransactionDraft draft) =>
+        Type == TransactionType.BalanceAdjustment ? TransactionErrors.AdjustmentByHand : Apply(draft);
+
+    public static Result<Transaction> CreateBalanceAdjustment(BalanceAdjustmentDraft d, DataSource source,
+        string? externalId = null)
+    {
+        var amount = Math.Abs(d.Difference);
+        if (TransactionRules.ValidateMoney(amount, d.Currency, d.FxRate) is { } error)
+        {
+            return error;
+        }
+
+        var adjustment = new Transaction
+        {
+            Type = TransactionType.BalanceAdjustment,
+            OccurredOn = d.On,
+            AccountId = d.AccountId,
+            RaisesBalance = d.Difference > 0,
+            Source = source,
+            ExternalId = externalId,
+        };
+        adjustment.SetMoney(amount, d.Currency, d.FxRate);
+        return adjustment;
+    }
 
     /// <summary>
     /// Paid from another of the owner's accounts, everything else as it is (shares included): e.g. an expense first
@@ -260,15 +290,20 @@ public sealed class Transaction : Entity, IAuditable, ISoftDeletable
         BucketId = d.Type == TransactionType.Savings || TransactionTypes.IsInvestment(d.Type) ? d.BucketId : null;
         GoalId = d.Type == TransactionType.Savings ? d.GoalId : null;
         ApplyAsset(TransactionTypes.IsInvestment(d.Type) ? d.Asset : null);
-        OriginalAmount = d.Amount;
-        OriginalCurrency = d.Currency;
-        FxRate = d.Currency == Currency.Base ? 1m : d.FxRate!.Value;
-        BaseAmount = d.Currency == Currency.Base ? d.Amount : decimal.Round(d.Amount * FxRate, 4);
-        BaseCurrency = Currency.Base;
+        SetMoney(d.Amount, d.Currency, d.FxRate);
         Description = string.IsNullOrWhiteSpace(d.Description) ? null : d.Description.Trim();
         Notes = string.IsNullOrWhiteSpace(d.Notes) ? null : d.Notes.Trim();
         ApplySplits(split ? d.Splits! : []);
         return Result.Success();
+    }
+
+    private void SetMoney(decimal amount, string currency, decimal? fxRate)
+    {
+        OriginalAmount = amount;
+        OriginalCurrency = currency;
+        FxRate = currency == Currency.Base ? 1m : fxRate!.Value;
+        BaseAmount = currency == Currency.Base ? amount : decimal.Round(amount * FxRate, 4);
+        BaseCurrency = Currency.Base;
     }
 
     private void ApplySplits(IReadOnlyList<SplitLine> lines)
@@ -328,6 +363,10 @@ public sealed record TransactionDraft(
     bool Outside = false,
     bool FromOutside = false);
 
+/// <summary>How far an account's records are from the bank's balance on a day: positive when the bank has more.</summary>
+public sealed record BalanceAdjustmentDraft(Guid AccountId, DateOnly On, decimal Difference, string Currency,
+    decimal? FxRate = null);
+
 public static class TransactionErrors
 {
     public static readonly Error NotFound = Error.NotFound("Transaction.NotFound", "Transaction not found.");
@@ -359,6 +398,9 @@ public static class TransactionErrors
     public static readonly Error InvalidCurrency =
         Error.Validation("Transaction.Currency", "Currency must be an ISO 4217 code.");
 
+    public static readonly Error AdjustmentByHand = Error.Validation("Transaction.BalanceAdjustment",
+        "Balance adjustments are booked from the account's difference with the bank; delete one to undo it.");
+
     public static readonly Error ReadOnlySource = Error.Forbidden("Transaction.ReadOnly",
         "Records imported from a broker are read-only.");
 
@@ -370,19 +412,14 @@ internal static class TransactionRules
 {
     public static Error? Validate(TransactionDraft d)
     {
-        if (d.Amount <= 0)
+        if (d.Type == TransactionType.BalanceAdjustment)
         {
-            return TransactionErrors.AmountMustBePositive;
+            return TransactionErrors.AdjustmentByHand;
         }
 
-        if (!Currency.IsValid(d.Currency))
+        if (ValidateMoney(d.Amount, d.Currency, d.FxRate) is { } moneyError)
         {
-            return TransactionErrors.InvalidCurrency;
-        }
-
-        if (d.Currency != Currency.Base && d.FxRate is not > 0)
-        {
-            return TransactionErrors.FxRateRequired;
+            return moneyError;
         }
 
         if (d.IsRefund && (d.Type != TransactionType.Expense || d.Splits is { Count: > 0 }))
@@ -427,6 +464,21 @@ internal static class TransactionRules
                 TransactionErrors.InvalidAsset,
             _ => null,
         };
+    }
+
+    public static Error? ValidateMoney(decimal amount, string currency, decimal? fxRate)
+    {
+        if (amount <= 0)
+        {
+            return TransactionErrors.AmountMustBePositive;
+        }
+
+        if (!Currency.IsValid(currency))
+        {
+            return TransactionErrors.InvalidCurrency;
+        }
+
+        return currency != Currency.Base && fxRate is not > 0 ? TransactionErrors.FxRateRequired : null;
     }
 
     private static bool IsValid(InvestmentAsset a) =>

@@ -1,12 +1,14 @@
 using Finance.Application.Abstractions;
+using Finance.Domain.Accounts;
 using Finance.Domain.Inbox;
 using Integrations.Application.Contracts;
+using Microsoft.Extensions.Logging;
 using SharedKernel;
 
 namespace Integrations.Application.Banks;
 
-/// <summary>Reads one mapped bank account and hands its booked movements to the Finance inbox.</summary>
-public sealed class BankAccountSync(IBankInbox inbox)
+/// <summary>Reads one mapped bank account and hands its booked movements and its balance to Finance.</summary>
+public sealed class BankAccountSync(IBankInbox inbox, TimeProvider clock, ILogger<BankAccountSync> logger)
 {
     private const int MaxPages = 500;
 
@@ -23,12 +25,48 @@ public sealed class BankAccountSync(IBankInbox inbox)
         var movements = ToMovements(booked);
         var added = await inbox.AddAsync(new InboxBatch(appAccountId, DataSource.Bank, movements, ownAccountsBySuffix),
             ct);
-        if (added.IsSuccess && movements.Count > 0)
+        if (added.IsFailure)
+        {
+            return added;
+        }
+
+        if (movements.Count > 0)
         {
             link.ReadUntil(movements.Max(m => m.Draft.BookedOn));
         }
 
+        await RecordBalanceAsync(provider, sessionId, link, appAccountId, ct);
         return added;
+    }
+
+    private async Task RecordBalanceAsync(IBankProvider provider, string sessionId, BankAccountLink link,
+        Guid appAccountId, CancellationToken ct)
+    {
+        IReadOnlyList<BankBalance> balances;
+        try
+        {
+            balances = await provider.GetBalancesAsync(sessionId, link.ProviderAccountId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Bank balance not read for bank link {LinkId}: {Failure}", link.Id,
+                ex.GetType().Name);
+            return;
+        }
+
+        if (BankBalancePicker.Pick(balances, link.Currency) is not { } balance)
+        {
+            return;
+        }
+
+        var on = balance.On ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var recorded = await inbox.RecordBalanceAsync(appAccountId,
+            new BankBalanceDraft(balance.Amount, link.Currency, on, balance.Type), ct);
+        if (recorded.IsFailure)
+        {
+            logger.LogWarning("Bank balance not recorded for bank link {LinkId}: {Error}", link.Id,
+                recorded.Error.Code);
+        }
     }
 
     public static IReadOnlyList<IncomingMovement> ToMovements(IEnumerable<BankTransaction> booked)

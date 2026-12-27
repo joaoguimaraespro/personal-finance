@@ -91,7 +91,8 @@
   "Transfer": "Transferência",
   "Savings": "Poupança",
   "InvestmentContribution": "Compra",
-  "InvestmentSale": "Venda"
+  "InvestmentSale": "Venda",
+  "BalanceAdjustment": "Ajuste de saldo"
  },
  "flow": {
   "Everyday": "Dia a dia",
@@ -444,6 +445,11 @@
   "howProgressAccount": "O progresso é o saldo desta conta — transferências, poupanças e juros incluídos. Os investimentos nunca contam para os objetivos."
  },
  "accounts": {
+  "bankBalanceOn": "Saldo do banco em {{date}}",
+  "recordsDifference": "Diferença para os teus registos: {{amount}}",
+  "adjust": "Ajustar",
+  "adjustAsk": "Registar um ajuste de saldo de {{amount}} em {{date}} na conta {{name}}? Os teus registos passam a bater certo com o banco. Não conta em rendimentos, despesas, orçamentos nem relatórios, e podes apagá-lo depois.",
+  "adjusted": "Ajuste de saldo registado.",
   "restricted": "Saldo de uso restrito",
   "restrictedHint": "Dinheiro que só pode ser gasto numa coisa (cartão refeição, benefícios flexíveis). O património mostra-o à parte do dinheiro que paga qualquer coisa.",
   "restrictedBadge": "uso restrito",

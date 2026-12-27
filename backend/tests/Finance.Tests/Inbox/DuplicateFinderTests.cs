@@ -138,4 +138,16 @@ public sealed class DuplicateFinderTests
 
         m.IsFlagged.ShouldBeFalse();
     }
+
+    [Fact]
+    public void Unmatched_keeps_the_movements_no_transaction_accounts_for_and_uses_each_transaction_once()
+    {
+        var first = Movement(identity: "e-1");
+        var second = Movement(identity: "e-2", booked: Booked.AddDays(1));
+        var other = Movement(amount: 30m, identity: "e-3");
+
+        var unmatched = DuplicateFinder.Unmatched([second, first, other], [Typed(dayOffset: -1)]);
+
+        unmatched.ShouldBe([other, second]);
+    }
 }

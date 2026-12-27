@@ -27,7 +27,8 @@ public sealed class ExportData(IFinanceDb finance, IInvestmentsDb investments, L
     public async Task<IReadOnlyList<TransactionRow>> TransactionsAsync(DateOnly from, DateOnly to,
         TransactionType[]? types, CancellationToken ct)
     {
-        var query = finance.Transactions.AsNoTracking().Where(t => t.OccurredOn >= from && t.OccurredOn <= to);
+        var query = finance.Transactions.AsNoTracking().Where(t => t.OccurredOn >= from && t.OccurredOn <= to &&
+                                                                   t.Type != TransactionType.BalanceAdjustment);
         if (types is { Length: > 0 })
         {
             query = query.Where(t => types.Contains(t.Type));

@@ -4,6 +4,7 @@ import {
   BrowserContext,
   Locator,
   Page,
+  Response,
   expect,
   test,
 } from '@playwright/test';
@@ -32,6 +33,29 @@ async function withinRateLimit(send: () => Promise<APIResponse>): Promise<APIRes
   for (let attempt = 0; ; attempt++) {
     const res = await send();
     if (res.status() !== 429 || attempt === 2) return res;
+    await new Promise((resolve) => setTimeout(resolve, 31_000));
+  }
+}
+
+/** Opens the rules page; when any of its requests hit the rate limit, waits for the window to reset and reloads. */
+async function openRulesWithinRateLimit(page: Page): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    let limited = false;
+    const onResponse = (res: Response) => {
+      if (res.status() === 429) limited = true;
+    };
+    page.on('response', onResponse);
+    const loaded = ['/api/inbox/rules', '/api/categories'].map((path) =>
+      page.waitForResponse((res) => new URL(res.url()).pathname === path),
+    );
+    if (attempt === 0) {
+      await page.getByRole('link', { name: 'Rules' }).click();
+    } else {
+      await page.reload();
+    }
+    await Promise.all(loaded);
+    page.off('response', onResponse);
+    if (!limited || attempt === 2) return;
     await new Promise((resolve) => setTimeout(resolve, 31_000));
   }
 }
@@ -196,8 +220,7 @@ test('bank movements wait in the inbox until the owner decides, and never count 
   await test.step('the rules list shows the category chosen last', async () => {
     await page.goto('/inbox');
     await confirmAs(page, await newest(page, COFFEE), 'Restaurants');
-    await get<unknown[]>(page.request, '/api/inbox/rules');
-    await page.getByRole('link', { name: 'Rules' }).click();
+    await openRulesWithinRateLimit(page);
     const rules = page.locator('li[data-rule]');
     await expect(rules).toHaveCount(2);
     await expect(rules.filter({ hasText: 'SUPERMERCADO EXEMPLO' })).toContainText('Restaurants');

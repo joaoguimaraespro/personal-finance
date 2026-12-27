@@ -15,8 +15,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Integration.Tests;
 
 /// <summary>
-/// Synced bank movements wait in the inbox and count nowhere: reports, budgets, balances, exports and the AI tools
-/// read exactly the same bytes before and after a sync, until the owner confirms an item.
+/// Synced bank movements wait in the inbox and count nowhere: reports, budgets, exports and the AI transaction tools
+/// read exactly the same bytes before and after a sync, until the owner confirms an item. Only the shown balance of
+/// the linked account changes with a sync: it follows the bank.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public sealed class BankInboxIsolationTests(ApiFactory factory)
@@ -192,7 +193,7 @@ public sealed class BankInboxIsolationTests(ApiFactory factory)
             }
 
             var afterSync = await SnapshotAsync(owner, token, from);
-            Changed(before, afterSync).ShouldBeEmpty();
+            Changed(before, afterSync).ShouldBe(["/api/accounts"]);
 
             var items = (await owner.GetJsonAsync($"/api/inbox?accountId={account}")).EnumerateArray().ToList();
             items.ShouldNotBeEmpty();

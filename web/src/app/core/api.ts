@@ -93,6 +93,9 @@ export class Api {
     this.http.get<Account[]>('/api/accounts', { params: { includeArchived } });
   createAccount = (body: unknown) => this.http.post<{ id: string }>('/api/accounts', body);
   updateAccount = (id: string, body: unknown) => this.http.put<void>(`/api/accounts/${id}`, body);
+  /** Books the difference between the bank's balance and the records as a balance adjustment. */
+  adjustToBank = (id: string) =>
+    this.http.post<{ id: string }>(`/api/accounts/${id}/adjust-to-bank`, {});
   archiveAccount = (id: string) => this.http.post<void>(`/api/accounts/${id}/archive`, {});
   /** What deleting an account (for good) takes with it. */
   accountDeletion = (id: string) =>

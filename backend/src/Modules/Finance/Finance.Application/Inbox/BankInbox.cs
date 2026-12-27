@@ -1,4 +1,5 @@
 using Finance.Application.Abstractions;
+using Finance.Domain.Accounts;
 using Finance.Domain.Categories;
 using Finance.Domain.Inbox;
 using Microsoft.EntityFrameworkCore;
@@ -69,6 +70,40 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task<Result> RecordBalanceAsync(Guid accountId, BankBalanceDraft balance, CancellationToken ct)
+    {
+        var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, ct);
+        if (account is null)
+        {
+            return AccountNotFound;
+        }
+
+        var now = clock.GetUtcNow();
+        var sameDay = await db.BankBalanceReadings
+            .FirstOrDefaultAsync(r => r.AccountId == accountId && r.On == balance.On, ct);
+        if (sameDay is not null)
+        {
+            var replaced = sameDay.Replace(account, balance, now);
+            if (replaced.IsFailure)
+            {
+                return replaced;
+            }
+        }
+        else
+        {
+            var created = BankBalanceReading.Create(account, balance, now);
+            if (created.IsFailure)
+            {
+                return created.Error;
+            }
+
+            db.BankBalanceReadings.Add(created.Value);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+
     private async Task SuggestOtherLegsAsync(IReadOnlyList<BankMovement> added, CancellationToken ct)
     {
         var legs = added.Where(TransferLegs.IsWaitingTransfer).ToList();
@@ -104,44 +139,13 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
             otherSource);
     }
 
-    private async Task<List<LedgerCandidate>> LedgerCandidatesAsync(Guid accountId, string accountCurrency,
-        IReadOnlyList<BankMovement> movements, CancellationToken ct)
-    {
-        if (movements.Count == 0)
-        {
-            return [];
-        }
-
-        var from = movements.Min(m => m.BookedOn).AddDays(-DuplicateFinder.WindowDays);
-        var to = movements.Max(m => m.BookedOn).AddDays(DuplicateFinder.WindowDays);
-        var rows = await db.Transactions.AsNoTracking()
-            .Where(t => (t.AccountId == accountId || t.CounterAccountId == accountId) &&
-                        t.OccurredOn >= from && t.OccurredOn <= to &&
-                        !db.BankMovements.Any(b => b.TransactionId == t.Id &&
-                            b.AccountId != (t.AccountId == accountId ? t.CounterAccountId : t.AccountId)))
-            .Select(t => new
-            {
-                t.Id,
-                t.OccurredOn,
-                t.AccountId,
-                t.CounterAccountId,
-                t.Type,
-                t.IsRefund,
-                t.FromOutside,
-                t.BaseAmount,
-                t.OriginalAmount,
-            })
-            .ToListAsync(ct);
-
-        return rows
-            .Select(t => DuplicateFinder.DirectionOn(accountId, t.AccountId, t.CounterAccountId, t.Type, t.IsRefund,
-                    t.FromOutside) is { } direction
-                ? new LedgerCandidate(t.Id, t.OccurredOn,
-                    accountCurrency == Currency.Base ? t.BaseAmount : t.OriginalAmount, direction)
-                : null)
-            .OfType<LedgerCandidate>()
-            .ToList();
-    }
+    private Task<List<LedgerCandidate>> LedgerCandidatesAsync(Guid accountId, string accountCurrency,
+        IReadOnlyList<BankMovement> movements, CancellationToken ct) =>
+        movements.Count == 0
+            ? Task.FromResult<List<LedgerCandidate>>([])
+            : LedgerCandidates.ForAsync(db, accountId, accountCurrency,
+                movements.Min(m => m.BookedOn).AddDays(-DuplicateFinder.WindowDays),
+                movements.Max(m => m.BookedOn).AddDays(DuplicateFinder.WindowDays), ct);
 
     private async Task SuggestAsync(IReadOnlyList<BankMovement> movements, InboxBatch batch, CancellationToken ct)
     {

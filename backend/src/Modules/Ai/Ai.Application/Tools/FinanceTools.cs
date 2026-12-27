@@ -489,7 +489,8 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         var limit = ctx.Args.Bounded("limit", 20, 1, 50);
         List<Guid>? categoryIds = null;
 
-        var query = finance.Transactions.AsNoTracking().Where(t => t.OccurredOn >= from && t.OccurredOn <= to);
+        var query = finance.Transactions.AsNoTracking().Where(t => t.OccurredOn >= from && t.OccurredOn <= to &&
+                                                                   t.Type != TransactionType.BalanceAdjustment);
         if (type is not null)
         {
             var types = TypesOf(type);

@@ -1,11 +1,13 @@
 using System.Text;
 using System.Text.Json;
 using Finance.Application.Abstractions;
+using Finance.Domain.Accounts;
 using Finance.Domain.Inbox;
 using Integrations.Application;
 using Integrations.Application.Banks;
 using Integrations.Application.Contracts;
 using Integrations.Infrastructure.Banks.Demo;
+using Microsoft.Extensions.Logging.Abstractions;
 using SharedKernel;
 
 namespace Integrations.Tests;
@@ -42,6 +44,14 @@ public sealed class BankSyncPipelineTests
 
         public Task MoveAsync(Guid fromAccountId, Guid toAccountId, CancellationToken ct) =>
             throw new NotSupportedException("A sync never moves movements to another account.");
+
+        public List<(Guid AccountId, BankBalanceDraft Balance)> Readings { get; } = [];
+
+        public Task<Result> RecordBalanceAsync(Guid accountId, BankBalanceDraft balance, CancellationToken ct)
+        {
+            Readings.Add((accountId, balance));
+            return Task.FromResult(Result.Success());
+        }
     }
 
     private sealed class ReversibleProtector : ICredentialProtector
@@ -52,6 +62,54 @@ public sealed class BankSyncPipelineTests
         public IReadOnlyDictionary<string, string> Unprotect(string protectedCredentials) =>
             JsonSerializer.Deserialize<Dictionary<string, string>>(
                 Encoding.UTF8.GetString(Convert.FromBase64String(protectedCredentials["enc:".Length..]))) ?? [];
+    }
+
+    private sealed class BalanceStub(Func<IReadOnlyList<BankBalance>> balances) : IBankProvider
+    {
+        private readonly DemoBankProvider _demo = Demo();
+
+        public int BalanceReads { get; private set; }
+
+        public BankProviderKind Kind => BankProviderKind.Demo;
+
+        public Task<IReadOnlyList<BankInstitution>> GetInstitutionsAsync(string country, CancellationToken ct) =>
+            _demo.GetInstitutionsAsync(country, ct);
+
+        public Task<ConsentStart> StartConsentAsync(ConsentRequest request, CancellationToken ct) =>
+            _demo.StartConsentAsync(request, ct);
+
+        public Task<BankSession> CompleteConsentAsync(string code, CancellationToken ct) =>
+            _demo.CompleteConsentAsync(code, ct);
+
+        public Task<IReadOnlyList<BankAccountInfo>> GetAccountsAsync(string sessionId, CancellationToken ct) =>
+            _demo.GetAccountsAsync(sessionId, ct);
+
+        public Task<IReadOnlyList<BankBalance>> GetBalancesAsync(string sessionId, string accountId,
+            CancellationToken ct)
+        {
+            BalanceReads++;
+            return Task.FromResult(balances());
+        }
+
+        public Task<BankTransactionPage> GetTransactionsAsync(string sessionId, string accountId, DateOnly from,
+            string? continuationKey, CancellationToken ct) =>
+            _demo.GetTransactionsAsync(sessionId, accountId, from, continuationKey, ct);
+
+        public Task RevokeConsentAsync(string sessionId, CancellationToken ct) =>
+            _demo.RevokeConsentAsync(sessionId, ct);
+    }
+
+    private static BankAccountSync NewSync(IBankInbox inbox) =>
+        new(inbox, new FixedClock(Now), NullLogger<BankAccountSync>.Instance);
+
+    private static async Task<(Result<InboxAddResult> Result, BankAccountLink Link)> SyncCurrentAsync(
+        IBankProvider provider, RecordingInbox inbox)
+    {
+        var (current, _) = await DemoLinksAsync(Guid.NewGuid());
+        current.MapTo(CurrentAccount, current.SyncFrom);
+        var result = await NewSync(inbox).SyncAsync(provider, "demo-session", current, new Dictionary<string, Guid>(),
+            current.SyncFrom, CancellationToken.None);
+        return (result, current);
     }
 
     private static DemoBankProvider Demo() => new(new FixedClock(Now));
@@ -73,7 +131,7 @@ public sealed class BankSyncPipelineTests
         var (current, _) = await DemoLinksAsync(Guid.NewGuid());
         current.MapTo(CurrentAccount, current.SyncFrom);
         var inbox = new RecordingInbox();
-        var sync = new BankAccountSync(inbox);
+        var sync = NewSync(inbox);
         var own = new Dictionary<string, Guid>();
 
         var first = await sync.SyncAsync(Demo(), "demo-session", current, own, current.SyncFrom, CancellationToken.None);
@@ -93,7 +151,7 @@ public sealed class BankSyncPipelineTests
         current.MapTo(CurrentAccount, current.SyncFrom);
         var inbox = new RecordingInbox();
 
-        await new BankAccountSync(inbox).SyncAsync(Demo(), "demo-session", current, new Dictionary<string, Guid>(),
+        await NewSync(inbox).SyncAsync(Demo(), "demo-session", current, new Dictionary<string, Guid>(),
             current.SyncFrom, CancellationToken.None);
 
         var batch = inbox.Batches.ShouldHaveSingleItem();
@@ -112,10 +170,98 @@ public sealed class BankSyncPipelineTests
         current.MapTo(CurrentAccount, current.SyncFrom);
         var inbox = new RecordingInbox();
 
-        await new BankAccountSync(inbox).SyncAsync(Demo(), "demo-session", current, new Dictionary<string, Guid>(),
+        await NewSync(inbox).SyncAsync(Demo(), "demo-session", current, new Dictionary<string, Guid>(),
             current.SyncFrom, CancellationToken.None);
 
         current.LastBookedOn.ShouldBe(inbox.Batches[0].Movements.Max(m => m.Draft.BookedOn));
+    }
+
+    [Fact]
+    public async Task A_sync_records_the_booked_balance_of_the_demo_bank()
+    {
+        var inbox = new RecordingInbox();
+        var provider = Demo();
+        var (current, _) = await DemoLinksAsync(Guid.NewGuid());
+        var reported = (await provider.GetBalancesAsync("demo-session", current.ProviderAccountId,
+            CancellationToken.None)).Single();
+
+        await SyncCurrentAsync(provider, inbox);
+
+        reported.Amount.ShouldBeGreaterThan(0m);
+        inbox.Readings.ShouldBe([(CurrentAccount, new BankBalanceDraft(reported.Amount, "EUR", Today, "CLBD"))]);
+    }
+
+    [Fact]
+    public async Task A_sync_records_the_picked_balance_on_the_day_the_bank_gives()
+    {
+        var inbox = new RecordingInbox();
+        var provider = new BalanceStub(() =>
+        [
+            new BankBalance(1300m, "EUR", "ITAV", Today),
+            new BankBalance(-300m, "EUR", "CLBD", Today.AddDays(-1)),
+        ]);
+
+        await SyncCurrentAsync(provider, inbox);
+
+        inbox.Readings.ShouldBe([(CurrentAccount, new BankBalanceDraft(-300m, "EUR", Today.AddDays(-1), "CLBD"))]);
+    }
+
+    [Fact]
+    public async Task A_balance_without_a_day_is_read_as_of_today()
+    {
+        var inbox = new RecordingInbox();
+
+        await SyncCurrentAsync(new BalanceStub(() => [new BankBalance(50m, "EUR", "ITBD", null)]), inbox);
+
+        inbox.Readings.Single().Balance.On.ShouldBe(Today);
+    }
+
+    [Fact]
+    public async Task A_bank_that_gives_no_usable_balance_records_nothing()
+    {
+        var inbox = new RecordingInbox();
+
+        var (result, _) = await SyncCurrentAsync(new BalanceStub(() => []), inbox);
+
+        result.IsSuccess.ShouldBeTrue();
+        inbox.Readings.ShouldBeEmpty();
+    }
+
+    public static TheoryData<Exception> BalanceFailures =>
+    [
+        new ProviderUnavailableException("The bank is down."),
+        new ProviderConfigurationException("Balances are not shared."),
+        new HttpRequestException("500"),
+        new TaskCanceledException("timeout"),
+        new JsonException("not json"),
+    ];
+
+    [Theory]
+    [MemberData(nameof(BalanceFailures), DisableDiscoveryEnumeration = true)]
+    public async Task A_failed_balance_read_leaves_the_movement_sync_unchanged(Exception failure)
+    {
+        var (expected, expectedLink) = await SyncCurrentAsync(Demo(), new RecordingInbox());
+        var inbox = new RecordingInbox();
+
+        var (result, link) = await SyncCurrentAsync(new BalanceStub(() => throw failure), inbox);
+
+        result.Value.ShouldBe(expected.Value);
+        link.LastBookedOn.ShouldBe(expectedLink.LastBookedOn);
+        inbox.Readings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_unmapped_account_reads_no_balance()
+    {
+        var (current, _) = await DemoLinksAsync(Guid.NewGuid());
+        var inbox = new RecordingInbox();
+        var provider = new BalanceStub(() => [new BankBalance(50m, "EUR", "CLBD", Today)]);
+
+        await NewSync(inbox).SyncAsync(provider, "demo-session", current, new Dictionary<string, Guid>(),
+            current.SyncFrom, CancellationToken.None);
+
+        provider.BalanceReads.ShouldBe(0);
+        inbox.Readings.ShouldBeEmpty();
     }
 
     [Fact]
