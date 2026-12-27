@@ -1,8 +1,10 @@
 # Bank integrations (read-only)
 
-Bank movements come into a **review inbox** and count nowhere until you confirm them. The app can only read: it has no
-code that moves money, and the provider client is wrapped in an allow-list that refuses every other request before it
-leaves the process ([ADR-0014](adr/0014-read-only-bank-integrations.md)).
+Bank movements come into a **review inbox** and count nowhere until you confirm them. The shown balance of a linked
+account follows the bank: each sync reads it, and movements dated after that reading are added to it
+([ADR-0015](adr/0015-bank-balance-wins.md)). The app can only read: it has no code that moves money, and the provider
+client is wrapped in an allow-list that refuses every other request before it leaves the process
+([ADR-0014](adr/0014-read-only-bank-integrations.md)).
 
 The same steps are built into the app (*Connections → Banks → Set up bank sync*), in English and Portuguese, with a
 tick on each step this installation already shows as done. Keep both in sync when Enable Banking changes its pages.
