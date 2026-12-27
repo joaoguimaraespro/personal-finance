@@ -1,4 +1,5 @@
 using Finance.Application.Abstractions;
+using Finance.Application.Inbox;
 using Finance.Application.Interest;
 using Finance.Domain.Accounts;
 using Finance.Domain.Inbox;
@@ -24,7 +25,8 @@ public static class BankReconciliation
         Error.Conflict("Account.NoBankDifference", "The records already add up to the bank's balance.");
 
     /// <summary>
-    /// Difference = reading − (records on the reading's day + inbox items still waiting, booked on or before it).
+    /// Difference = reading − (records on the reading's day + inbox items still waiting, booked on or before it, that
+    /// no unlinked record already accounts for).
     /// Accounts whose shown balance is not the bank's (no reading, or a loan with terms) are left out.
     /// </summary>
     public static async Task<Dictionary<Guid, BankDifference>> ComputeAsync(IFinanceDb db,
@@ -45,18 +47,39 @@ public static class BankReconciliation
         var read = accounts.Where(a => latest.ContainsKey(a.Id)).ToList();
         var records = await AccountBalances.LedgerAsync(db, read, latest.ToDictionary(r => r.Key, r => r.Value.On), ct);
         var readIds = latest.Keys.ToList();
-        var waiting = await db.BankMovements.AsNoTracking()
-            .Where(m => m.State == BankMovementState.New && readIds.Contains(m.AccountId))
-            .Select(m => new { m.AccountId, m.BookedOn, m.Currency, m.Direction, m.Amount })
-            .ToListAsync(ct);
-        return read.ToDictionary(a => a.Id, a =>
+        var waiting = (await db.BankMovements.AsNoTracking()
+                .Where(m => m.State == BankMovementState.New && readIds.Contains(m.AccountId))
+                .ToListAsync(ct))
+            .Where(m => m.BookedOn <= latest[m.AccountId].On)
+            .ToLookup(m => m.AccountId);
+        var differences = new Dictionary<Guid, BankDifference>();
+        foreach (var account in read)
         {
-            var reading = latest[a.Id];
-            var inInbox = waiting
-                .Where(m => m.AccountId == a.Id && m.BookedOn <= reading.On && m.Currency == a.Currency)
+            var reading = latest[account.Id];
+            var inInbox = (await NotInRecordsAsync(db, account, reading.On,
+                    waiting[account.Id].Where(m => m.Currency == account.Currency).ToList(), ct))
                 .Sum(m => m.Direction == MovementDirection.In ? m.Amount : -m.Amount);
-            return new BankDifference(reading.On, reading.Amount - records[a.Id] - inInbox);
-        });
+            differences[account.Id] = new BankDifference(reading.On, reading.Amount - records[account.Id] - inInbox);
+        }
+
+        return differences;
+    }
+
+    /// <summary>
+    /// The waiting movements the records on <paramref name="day"/> do not hold yet: a hand-typed transaction the inbox
+    /// could still link (flagged as likely registered, or typed after the sync) already counts in the records.
+    /// </summary>
+    private static async Task<IReadOnlyList<BankMovement>> NotInRecordsAsync(IFinanceDb db, Account account,
+        DateOnly day, List<BankMovement> waiting, CancellationToken ct)
+    {
+        if (waiting.Count == 0)
+        {
+            return waiting;
+        }
+
+        var pool = await LedgerCandidates.ForAsync(db, account.Id, account.Currency,
+            waiting.Min(m => m.BookedOn).AddDays(-DuplicateFinder.WindowDays), day, ct);
+        return DuplicateFinder.Unmatched(waiting, pool);
     }
 
     public static async Task<Result<Transaction>> AdjustAsync(IFinanceDb db, InterestAccrualService interest,

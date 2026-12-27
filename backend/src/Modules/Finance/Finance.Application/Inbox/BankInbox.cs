@@ -139,44 +139,13 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
             otherSource);
     }
 
-    private async Task<List<LedgerCandidate>> LedgerCandidatesAsync(Guid accountId, string accountCurrency,
-        IReadOnlyList<BankMovement> movements, CancellationToken ct)
-    {
-        if (movements.Count == 0)
-        {
-            return [];
-        }
-
-        var from = movements.Min(m => m.BookedOn).AddDays(-DuplicateFinder.WindowDays);
-        var to = movements.Max(m => m.BookedOn).AddDays(DuplicateFinder.WindowDays);
-        var rows = await db.Transactions.AsNoTracking()
-            .Where(t => (t.AccountId == accountId || t.CounterAccountId == accountId) &&
-                        t.OccurredOn >= from && t.OccurredOn <= to &&
-                        !db.BankMovements.Any(b => b.TransactionId == t.Id &&
-                            b.AccountId != (t.AccountId == accountId ? t.CounterAccountId : t.AccountId)))
-            .Select(t => new
-            {
-                t.Id,
-                t.OccurredOn,
-                t.AccountId,
-                t.CounterAccountId,
-                t.Type,
-                t.IsRefund,
-                t.FromOutside,
-                t.BaseAmount,
-                t.OriginalAmount,
-            })
-            .ToListAsync(ct);
-
-        return rows
-            .Select(t => DuplicateFinder.DirectionOn(accountId, t.AccountId, t.CounterAccountId, t.Type, t.IsRefund,
-                    t.FromOutside) is { } direction
-                ? new LedgerCandidate(t.Id, t.OccurredOn,
-                    accountCurrency == Currency.Base ? t.BaseAmount : t.OriginalAmount, direction)
-                : null)
-            .OfType<LedgerCandidate>()
-            .ToList();
-    }
+    private Task<List<LedgerCandidate>> LedgerCandidatesAsync(Guid accountId, string accountCurrency,
+        IReadOnlyList<BankMovement> movements, CancellationToken ct) =>
+        movements.Count == 0
+            ? Task.FromResult<List<LedgerCandidate>>([])
+            : LedgerCandidates.ForAsync(db, accountId, accountCurrency,
+                movements.Min(m => m.BookedOn).AddDays(-DuplicateFinder.WindowDays),
+                movements.Max(m => m.BookedOn).AddDays(DuplicateFinder.WindowDays), ct);
 
     private async Task SuggestAsync(IReadOnlyList<BankMovement> movements, InboxBatch batch, CancellationToken ct)
     {

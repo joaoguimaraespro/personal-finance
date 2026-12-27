@@ -88,7 +88,9 @@ account shows "Difference vs your records: +30,00" and an **Adjust** button. Adj
 - **FR-004**: Net worth history MUST use, for each past day, the latest reading on or before that day plus movements
   after it, and today's rule for days before the first reading.
 - **FR-005**: The account MUST show the reading's date and, when non-zero, the difference = reading − (records on the
-  reading's date + inbox items still waiting with a booking date on or before it).
+  reading's date + inbox items still waiting with a booking date on or before it). A waiting item that a hand-typed
+  record not yet linked to it already accounts for (same match as the inbox's duplicate check: account, amount,
+  direction, within 3 days, dated on or before the reading) is not counted again.
 - **FR-006**: Adjust MUST book a balance adjustment of the difference on the reading's date, after a confirmation.
 - **FR-007**: Balance adjustments MUST count in the account's balance and nowhere else: not in income, expenses,
   budgets, reports, cash flow, savings rate or exports of spending.

@@ -44,6 +44,36 @@ public sealed class AdjustToBankEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_waiting_item_flagged_as_already_registered_is_not_counted_twice()
+    {
+        var api = await factory.OwnerAsync();
+        var account = await AccountAsync(api, "Adjust flagged bank", 1000m);
+        await SpendAsync(api, account, 20m, ReadOn);
+        await SpendAsync(api, account, 20m, ReadOn.AddDays(-1));
+        await WaitingAsync(account, ("flagged", 20m, MovementDirection.Out, ReadOn));
+
+        await ReadAsync(account, 960m, ReadOn);
+
+        (await ViewAsync(api, account)).Difference.ShouldBeNull();
+        await ShouldConflictAsync(await AdjustAsync(api, account), "Account.NoBankDifference");
+    }
+
+    [Fact]
+    public async Task A_waiting_item_typed_by_hand_after_the_sync_is_not_counted_twice()
+    {
+        var api = await factory.OwnerAsync();
+        var account = await AccountAsync(api, "Adjust typed later bank", 1000m);
+        await WaitingAsync(account, ("typed", 15m, MovementDirection.Out, ReadOn),
+            ("typed-after-reading", 5m, MovementDirection.Out, ReadOn));
+        await SpendAsync(api, account, 15m, ReadOn.AddDays(-1));
+        await SpendAsync(api, account, 5m, ReadOn.AddDays(1));
+
+        await ReadAsync(account, 980m, ReadOn);
+
+        (await ViewAsync(api, account)).Difference.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Records_above_the_bank_are_lowered()
     {
         var api = await factory.OwnerAsync();

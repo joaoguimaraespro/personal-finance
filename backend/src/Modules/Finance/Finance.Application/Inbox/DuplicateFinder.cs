@@ -54,6 +54,31 @@ public static class DuplicateFinder
         return linked;
     }
 
+    /// <summary>
+    /// The movements no transaction in <paramref name="pool"/> already accounts for, oldest first; each transaction
+    /// accounts for one movement at most.
+    /// </summary>
+    public static IReadOnlyList<BankMovement> Unmatched(IEnumerable<BankMovement> movements,
+        IEnumerable<LedgerCandidate> pool)
+    {
+        var free = pool.ToList();
+        var unmatched = new List<BankMovement>();
+        foreach (var movement in movements.OrderBy(m => m.BookedOn))
+        {
+            var matches = Find(movement, free);
+            if (matches.Count == 0)
+            {
+                unmatched.Add(movement);
+            }
+            else
+            {
+                free.RemoveAll(c => c.TransactionId == matches[0]);
+            }
+        }
+
+        return unmatched;
+    }
+
     /// <summary>Whether a transaction put money into <paramref name="accountId"/> or took it out, as balances count it.</summary>
     public static MovementDirection? DirectionOn(Guid accountId, Guid transactionAccountId, Guid? counterAccountId,
         TransactionType type, bool isRefund, bool fromOutside)
