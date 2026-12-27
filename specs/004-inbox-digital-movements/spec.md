@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft, waiting for the owner's review
+**Status**: Approved by the owner on 2026-12-27
 
 **Input**: Owner request: "the bank inbox becomes the way every digital movement is recorded, and it validates money
 coming in, not only expenses."
@@ -36,8 +36,7 @@ UI evidence: required.
 
 ## Decisions for the owner
 
-These are product choices. D1 is decided. The others are written with the
-recommended option; the owner can change any at review.
+These are product choices. The owner approved all four, as recommended, on 2026-12-27.
 
 | # | Question | Recommended (used below) | Alternatives |
 |---|---|---|---|
