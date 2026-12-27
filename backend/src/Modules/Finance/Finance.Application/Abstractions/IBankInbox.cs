@@ -1,3 +1,4 @@
+using Finance.Domain.Accounts;
 using Finance.Domain.Inbox;
 using SharedKernel;
 
@@ -52,4 +53,10 @@ public interface IBankInbox
     /// Transactions stay where they were booked.
     /// </summary>
     Task MoveAsync(Guid fromAccountId, Guid toAccountId, CancellationToken ct);
+
+    /// <summary>
+    /// Stores the balance the bank reported for an app account, in place of an earlier reading of the same day.
+    /// Refused when it is in another currency than the account's.
+    /// </summary>
+    Task<Result> RecordBalanceAsync(Guid accountId, BankBalanceDraft balance, CancellationToken ct);
 }

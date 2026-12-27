@@ -36,6 +36,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options,
     public DbSet<InterestMonth> InterestMonths => Set<InterestMonth>();
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<BankMovement> BankMovements => Set<BankMovement>();
+    public DbSet<BankBalanceReading> BankBalanceReadings => Set<BankBalanceReading>();
     public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
     public DbSet<InboxSettings> InboxSettings => Set<InboxSettings>();
 
@@ -270,6 +271,15 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options,
             e.HasIndex(x => new { x.AccountId, x.Identity }).IsUnique();
             e.HasIndex(x => x.State);
             e.HasIndex(x => x.TransactionId);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<BankBalanceReading>(e =>
+        {
+            e.ToTable("bank_balance_readings");
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.Type).HasMaxLength(BankBalanceReading.MaxTypeLength);
+            e.HasIndex(x => new { x.AccountId, x.On }).IsUnique();
             e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
 

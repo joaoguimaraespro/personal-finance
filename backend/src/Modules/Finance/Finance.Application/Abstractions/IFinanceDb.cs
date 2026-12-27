@@ -31,6 +31,7 @@ public interface IFinanceDb
     DbSet<InterestMonth> InterestMonths { get; }
     DbSet<Loan> Loans { get; }
     DbSet<BankMovement> BankMovements { get; }
+    DbSet<BankBalanceReading> BankBalanceReadings { get; }
     DbSet<CategoryRule> CategoryRules { get; }
     DbSet<InboxSettings> InboxSettings { get; }
 

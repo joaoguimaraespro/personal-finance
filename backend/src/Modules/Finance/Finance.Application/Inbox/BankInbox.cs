@@ -1,4 +1,5 @@
 using Finance.Application.Abstractions;
+using Finance.Domain.Accounts;
 using Finance.Domain.Categories;
 using Finance.Domain.Inbox;
 using Microsoft.EntityFrameworkCore;
@@ -67,6 +68,40 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<Result> RecordBalanceAsync(Guid accountId, BankBalanceDraft balance, CancellationToken ct)
+    {
+        var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, ct);
+        if (account is null)
+        {
+            return AccountNotFound;
+        }
+
+        var now = clock.GetUtcNow();
+        var sameDay = await db.BankBalanceReadings
+            .FirstOrDefaultAsync(r => r.AccountId == accountId && r.On == balance.On, ct);
+        if (sameDay is not null)
+        {
+            var replaced = sameDay.Replace(account, balance, now);
+            if (replaced.IsFailure)
+            {
+                return replaced;
+            }
+        }
+        else
+        {
+            var created = BankBalanceReading.Create(account, balance, now);
+            if (created.IsFailure)
+            {
+                return created.Error;
+            }
+
+            db.BankBalanceReadings.Add(created.Value);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
     }
 
     private async Task SuggestOtherLegsAsync(IReadOnlyList<BankMovement> added, CancellationToken ct)

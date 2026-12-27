@@ -100,6 +100,53 @@ namespace Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("accounts", "finance");
                 });
 
+            modelBuilder.Entity("Finance.Domain.Accounts.BankBalanceReading", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<DateOnly>("On")
+                        .HasColumnType("date")
+                        .HasColumnName("on");
+
+                    b.Property<DateTimeOffset>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at_utc");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_balance_readings");
+
+                    b.HasIndex("AccountId", "On")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_balance_readings_account_id_on");
+
+                    b.ToTable("bank_balance_readings", "finance");
+                });
+
             modelBuilder.Entity("Finance.Domain.Allocation.AllocationBucket", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1357,6 +1404,16 @@ namespace Finance.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_transaction_audit_transaction_id");
 
                     b.ToTable("transaction_audit", "finance");
+                });
+
+            modelBuilder.Entity("Finance.Domain.Accounts.BankBalanceReading", b =>
+                {
+                    b.HasOne("Finance.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_bank_balance_readings_accounts_account_id");
                 });
 
             modelBuilder.Entity("Finance.Domain.Allocation.AllocationCheck", b =>

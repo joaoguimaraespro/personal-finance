@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Finance.Application.Abstractions;
+using Finance.Domain.Accounts;
 using Finance.Domain.Inbox;
 using Integrations.Application;
 using Integrations.Application.Banks;
@@ -42,6 +43,9 @@ public sealed class BankSyncPipelineTests
 
         public Task MoveAsync(Guid fromAccountId, Guid toAccountId, CancellationToken ct) =>
             throw new NotSupportedException("A sync never moves movements to another account.");
+
+        public Task<Result> RecordBalanceAsync(Guid accountId, BankBalanceDraft balance, CancellationToken ct) =>
+            Task.FromResult(Result.Success());
     }
 
     private sealed class ReversibleProtector : ICredentialProtector
