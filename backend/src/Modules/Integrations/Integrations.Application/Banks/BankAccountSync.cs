@@ -49,7 +49,7 @@ public sealed class BankAccountSync(IBankInbox inbox, TimeProvider clock, ILogge
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogWarning("Bank balance not read for account {AccountId}: {Failure}", appAccountId,
+            logger.LogWarning("Bank balance not read for bank link {LinkId}: {Failure}", link.Id,
                 ex.GetType().Name);
             return;
         }
@@ -64,7 +64,7 @@ public sealed class BankAccountSync(IBankInbox inbox, TimeProvider clock, ILogge
             new BankBalanceDraft(balance.Amount, link.Currency, on, balance.Type), ct);
         if (recorded.IsFailure)
         {
-            logger.LogWarning("Bank balance not recorded for account {AccountId}: {Error}", appAccountId,
+            logger.LogWarning("Bank balance not recorded for bank link {LinkId}: {Error}", link.Id,
                 recorded.Error.Code);
         }
     }
