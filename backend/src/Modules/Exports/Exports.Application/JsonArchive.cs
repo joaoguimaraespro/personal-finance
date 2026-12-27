@@ -48,7 +48,8 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                 accounts = await finance.Accounts.AsNoTracking().Select(a => new
                 {
                     a.Id, a.Name, a.Kind, a.Currency, a.OpeningBalance, a.OpeningBalanceOn, a.Institution,
-                    a.Identifier, archived = a.ArchivedAtUtc != null, a.InterestPayout, a.AllocationBucketId,
+                    a.Identifier, archived = a.ArchivedAtUtc != null, a.ArchivedAtUtc, a.IsTemporary,
+                    a.InterestPayout, a.AllocationBucketId,
                 }).ToListAsync(ct),
                 interestRates = await finance.InterestRates.AsNoTracking().OrderBy(r => r.EffectiveFrom)
                     .Select(r => new { r.AccountId, r.EffectiveFrom, r.AnnualRatePercent, r.WithholdingPercent })
@@ -174,9 +175,7 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                     continue;
                 }
 
-                var account = Account.Create(Str(a, "name") ?? "Imported", kind, Str(a, "currency") ?? Currency.Base,
-                    Dec(a, "openingBalance") ?? 0, DateOnly.Parse(Str(a, "openingBalanceOn") ?? "2000-01-01", System.Globalization.CultureInfo.InvariantCulture),
-                    Str(a, "institution"), Str(a, "identifier"));
+                var account = RestoreAccount(a, kind);
                 if (Str(a, "interestPayout") is { } payout && Enum.TryParse<InterestPayout>(payout, out var p) &&
                     account.SupportsInterest)
                 {
@@ -428,6 +427,35 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
             return new ImportResult(accounts, categories, buckets, goals, budgets, recurring, transactions,
                 skipped + movements.Skipped, movements.Restored, rules);
         }
+    }
+
+    private Account RestoreAccount(JsonElement a, AccountKind kind)
+    {
+        var name = Str(a, "name") ?? "Imported";
+        var currency = Str(a, "currency") ?? Currency.Base;
+        var openingBalance = Dec(a, "openingBalance") ?? 0;
+        var openingBalanceOn = Date(Str(a, "openingBalanceOn") ?? "2000-01-01");
+        var institution = Str(a, "institution");
+        var identifier = Str(a, "identifier");
+
+        Account account;
+        if (kind == AccountKind.Person && Flag(a, "isTemporary"))
+        {
+            account = Account.CreateTemporaryPerson(name, currency, openingBalanceOn);
+            account.Update(name, openingBalance, openingBalanceOn, institution, identifier);
+        }
+        else
+        {
+            account = Account.Create(name, kind, currency, openingBalance, openingBalanceOn, institution, identifier);
+        }
+
+        if (Flag(a, "archived"))
+        {
+            account.Archive(a.TryGetProperty("archivedAtUtc", out var at) && at.ValueKind == JsonValueKind.String
+                ? at.GetDateTimeOffset() : clock.GetUtcNow());
+        }
+
+        return account;
     }
 
     /// <summary>

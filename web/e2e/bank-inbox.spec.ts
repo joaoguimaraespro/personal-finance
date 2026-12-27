@@ -196,6 +196,7 @@ test('bank movements wait in the inbox until the owner decides, and never count 
   await test.step('the rules list shows the category chosen last', async () => {
     await page.goto('/inbox');
     await confirmAs(page, await newest(page, COFFEE), 'Restaurants');
+    await get<unknown[]>(page.request, '/api/inbox/rules');
     await page.getByRole('link', { name: 'Rules' }).click();
     const rules = page.locator('li[data-rule]');
     await expect(rules).toHaveCount(2);

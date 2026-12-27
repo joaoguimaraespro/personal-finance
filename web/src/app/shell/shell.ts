@@ -363,6 +363,7 @@ export class ShellComponent {
       title: 'nav.wealth',
       items: [
         { path: '/accounts', label: 'nav.accounts', icon: PAGE_ICONS.accounts },
+        { path: '/connections', label: 'nav.connections', icon: PAGE_ICONS.connections },
         { path: '/portfolio', label: 'nav.portfolio', icon: PAGE_ICONS.portfolio },
         { path: '/loans', label: 'nav.loans', icon: PAGE_ICONS.loans },
         { path: '/net-worth', label: 'nav.netWorth', icon: PAGE_ICONS.netWorth },
@@ -371,7 +372,6 @@ export class ShellComponent {
     {
       title: 'nav.setup',
       items: [
-        { path: '/connections', label: 'nav.connections', icon: PAGE_ICONS.connections },
         { path: '/categories', label: 'nav.categories', icon: PAGE_ICONS.categories },
         {
           path: '/settings',

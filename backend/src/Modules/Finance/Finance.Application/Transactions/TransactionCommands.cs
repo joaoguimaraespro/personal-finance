@@ -1,5 +1,6 @@
 using Finance.Application.Abstractions;
 using Finance.Application.Interest;
+using Finance.Application.Sharing;
 using Finance.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -41,7 +42,9 @@ public static class TransactionCommands
         }
 
         await db.SaveChangesAsync(ct);
-        await interest.TryRecalculateAsync([created.Value.AccountId, created.Value.CounterAccountId], ct);
+        Guid?[] touched = [created.Value.AccountId, created.Value.CounterAccountId];
+        await TemporaryPeople.SyncAsync(db, created.Value.Id, touched, DateTimeOffset.UtcNow, ct);
+        await interest.TryRecalculateAsync(touched, ct);
         return created.Value;
     }
 
@@ -92,7 +95,9 @@ public static class TransactionCommands
         }
 
         await db.SaveChangesAsync(ct);
-        await interest.TryRecalculateAsync([.. before, transaction.AccountId, transaction.CounterAccountId], ct);
+        Guid?[] touched = [.. before, transaction.AccountId, transaction.CounterAccountId];
+        await TemporaryPeople.SyncAsync(db, transaction.Id, touched, DateTimeOffset.UtcNow, ct);
+        await interest.TryRecalculateAsync(touched, ct);
         return transaction;
     }
 
@@ -119,7 +124,9 @@ public static class TransactionCommands
         }
 
         await db.SaveChangesAsync(ct);
-        await interest.TryRecalculateAsync([transaction.AccountId, transaction.CounterAccountId], ct);
+        Guid?[] touched = [transaction.AccountId, transaction.CounterAccountId];
+        await TemporaryPeople.SyncAsync(db, transaction.Id, touched, now, ct);
+        await interest.TryRecalculateAsync(touched, ct);
         return transaction;
     }
 
@@ -148,7 +155,9 @@ public static class TransactionCommands
 
         transaction.Restore();
         await db.SaveChangesAsync(ct);
-        await interest.TryRecalculateAsync([transaction.AccountId, transaction.CounterAccountId], ct);
+        Guid?[] touched = [transaction.AccountId, transaction.CounterAccountId];
+        await TemporaryPeople.SyncAsync(db, transaction.Id, touched, DateTimeOffset.UtcNow, ct);
+        await interest.TryRecalculateAsync(touched, ct);
         return transaction;
     }
 }

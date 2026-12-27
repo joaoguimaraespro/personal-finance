@@ -21,6 +21,7 @@ import { ModalComponent } from '../../shared/modal';
 import { PageHeaderComponent } from '../../shared/page-header';
 import { parseAmount } from '../../shared/parse-amount';
 import { SelectComponent, SelectOption } from '../../shared/select';
+import { StatusBadgeComponent } from '../../shared/status-badge';
 import { categoryLabel } from '../../shared/category-label';
 
 /**
@@ -42,6 +43,7 @@ import { categoryLabel } from '../../shared/category-label';
     ModalComponent,
     PageHeaderComponent,
     SelectComponent,
+    StatusBadgeComponent,
   ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -129,13 +131,20 @@ import { categoryLabel } from '../../shared/category-label';
               </div>
             </div>
 
-            <p
-              class="num mt-5 text-2xl font-semibold tracking-tight"
-              [class.tone-pos]="p.balance > 0"
-              [class.tone-neg]="p.balance < 0"
-            >
-              {{ abs(p.balance) | money }}
-            </p>
+            <div class="mt-5 flex items-center justify-between gap-3">
+              <p
+                class="num text-2xl font-semibold tracking-tight"
+                [class.tone-pos]="p.balance > 0"
+                [class.tone-neg]="p.balance < 0"
+              >
+                {{ abs(p.balance) | money }}
+              </p>
+              @if (p.isTemporary) {
+                <app-status-badge icon="lucideCalendarClock">{{
+                  'sharing.oneOff' | translate
+                }}</app-status-badge>
+              }
+            </div>
 
             @if (p.open.length) {
               <ul class="mt-4 space-y-2 border-t pt-3 text-sm">
@@ -187,6 +196,15 @@ import { categoryLabel } from '../../shared/category-label';
                   }
                 </ul>
               </details>
+            }
+
+            @if (p.isTemporary) {
+              <div class="mt-4 flex items-center justify-between gap-3 border-t pt-3">
+                <p class="text-muted-foreground text-xs">{{ 'sharing.oneOffHint' | translate }}</p>
+                <button hlmBtn size="sm" variant="outline" [disabled]="busy()" (click)="keep(p)">
+                  <ng-icon name="lucideCheck" />{{ 'sharing.keep' | translate }}
+                </button>
+              </div>
             }
 
             <div class="mt-auto flex flex-wrap gap-2 pt-4">
@@ -647,6 +665,19 @@ export class SharingComponent {
       this.toasts.show(this.i18n.instant('sharing.recorded'));
     } catch (err) {
       this.fsSettle.fail(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async keep(person: SharedPerson) {
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.api.keepPerson(person.id));
+      this.events.bump();
+      this.toasts.show(this.i18n.instant('sharing.kept', { name: person.name }));
+    } catch (err) {
+      this.toasts.error(err);
     } finally {
       this.busy.set(false);
     }

@@ -1,4 +1,5 @@
 using Finance.Application.Abstractions;
+using Finance.Application.Sharing;
 using Finance.Domain.Accounts;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -42,7 +43,8 @@ public static class AccountDeletion
             await db.Loans.AnyAsync(l => l.AccountId == id, ct));
     }
 
-    public static async Task<Result<AccountDeletionPreview>> DeleteAsync(IFinanceDb db, Guid id, CancellationToken ct)
+    public static async Task<Result<AccountDeletionPreview>> DeleteAsync(IFinanceDb db, Guid id, DateTimeOffset now,
+        CancellationToken ct)
     {
         var preview = await PreviewAsync(db, id, ct);
         if (preview.IsFailure)
@@ -73,6 +75,8 @@ public static class AccountDeletion
         // Loan terms and interest history are removed with the account by the database (cascade).
         db.Accounts.Remove(await db.Accounts.FirstAsync(a => a.Id == id, ct));
         await db.SaveChangesAsync(ct);
+        await TemporaryPeople.SyncAsync(db,
+            transactions.Concat(shares).SelectMany(t => new[] { t.AccountId, t.CounterAccountId }), now, ct);
         return preview;
     }
 

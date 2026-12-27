@@ -13,6 +13,7 @@ import {
   allocationPrefill,
   arrivals,
   brokerMovementPrefill,
+  inboxCount,
   pruneSeen,
   unseenItems,
 } from './notifications';
@@ -48,6 +49,26 @@ describe('notification seen logic', () => {
   it('reports arrivals only after the first load', () => {
     expect(arrivals(null, [a, b])).toEqual([]);
     expect(arrivals(new Set(['recurring:a']), [a, b])).toEqual([b]);
+  });
+});
+
+describe('inbox badge', () => {
+  const bank = item('inbox:x', { kind: 'InboxItems', args: { count: 2 }, actions: [] });
+  const interest = item('interest:m1', { kind: 'InterestToReconcile', actions: ['confirm'] });
+  const instalment = item('loan:l1:7', { kind: 'LoanInstalmentDue' });
+
+  it('counts each loan instalment due', () => {
+    expect(inboxCount([bank, item('recurring:a'), interest, instalment])).toBe(5);
+    expect(inboxCount([instalment, item('loan:l2:1', { kind: 'LoanInstalmentDue' })])).toBe(2);
+  });
+
+  it('adds up bank movements, recurring entries due and interest months', () => {
+    expect(inboxCount([bank, item('recurring:a'), interest])).toBe(4);
+    expect(inboxCount([item('recurring:a'), item('recurring:b')])).toBe(2);
+  });
+
+  it('leaves out what is not decided in the inbox', () => {
+    expect(inboxCount([bank, item('goal:g', { kind: 'GoalReached' })])).toBe(2);
   });
 });
 

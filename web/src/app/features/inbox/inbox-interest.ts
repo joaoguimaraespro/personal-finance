@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { NgIcon } from '@ng-icons/core';
@@ -11,7 +11,8 @@ import { InterestMonth } from '../../core/models';
 import { liveResource } from '../../core/resource';
 import { Toasts } from '../../core/toast';
 import { APP_ICONS } from '../../shared/icons';
-import { parseAmount } from '../transactions/quick-add';
+import { parseAmount } from '../../shared/parse-amount';
+import { InboxLoadErrorComponent } from './inbox-load-error';
 
 /**
  * Monthly reconciliation of estimated interest: once a month closes, ask whether the bank paid the estimate.
@@ -19,13 +20,25 @@ import { parseAmount } from '../transactions/quick-add';
  * Unanswered months simply stay estimated.
  */
 @Component({
-  selector: 'app-interest-pending',
-  imports: [NgIcon, HlmButtonImports, HlmInputImports, TranslatePipe, MoneyPipe, MonthNamePipe],
+  selector: 'app-inbox-interest',
+  imports: [
+    NgIcon,
+    HlmButtonImports,
+    HlmInputImports,
+    TranslatePipe,
+    MoneyPipe,
+    MonthNamePipe,
+    InboxLoadErrorComponent,
+  ],
   providers: [APP_ICONS],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (pending.error()) {
+      <app-inbox-load-error class="mb-6" (retry)="pending.reload()" />
+    }
     @if ((pending.value() ?? []).length) {
       <section
+        data-section="interest"
         class="card mb-6 border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/5"
       >
         <h2 class="card-title !text-amber-700 dark:!text-amber-300">
@@ -38,8 +51,11 @@ import { parseAmount } from '../transactions/quick-add';
         </p>
         <ul class="divide-y divide-amber-100 dark:divide-amber-500/10">
           @for (m of pending.value(); track m.id) {
-            <li class="flex flex-wrap items-center gap-3 py-2.5">
-              <span class="min-w-48 flex-1 text-sm">
+            <li
+              class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5"
+              [attr.data-interest]="m.id"
+            >
+              <span class="min-w-0 basis-full text-sm sm:flex-1 sm:basis-0">
                 {{
                   'interest.question'
                     | translate
@@ -61,7 +77,7 @@ import { parseAmount } from '../transactions/quick-add';
                 [value]="m.estimatedAmount"
                 #amt
               />
-              <button hlmBtn size="sm" (click)="reconcile(m, amt.value)">
+              <button hlmBtn size="sm" class="ml-auto sm:ml-0" (click)="reconcile(m, amt.value)">
                 <ng-icon name="lucideCheck" />{{ 'interest.confirm' | translate }}
               </button>
             </li>
@@ -71,7 +87,7 @@ import { parseAmount } from '../transactions/quick-add';
     }
   `,
 })
-export class InterestPendingComponent {
+export class InboxInterestComponent {
   private readonly api = inject(Api);
   private readonly events = inject(DataEvents);
   private readonly toasts = inject(Toasts);
@@ -81,6 +97,9 @@ export class InterestPendingComponent {
     params: () => this.events.version(),
     stream: () => this.api.interestPending(),
   });
+
+  /** Loaded, with no month to confirm. */
+  readonly isEmpty = computed(() => this.pending.value()?.length === 0);
 
   protected monthNumber(m: InterestMonth): number {
     return Number(m.month.slice(5, 7));

@@ -3,14 +3,13 @@ import { liveResource } from '../../core/resource';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import type { EChartsOption } from 'echarts';
-import { firstValueFrom } from 'rxjs';
 import { Api } from '../../core/api';
 import { DataEvents, QuickAdd } from '../../core/data-events';
 import { DayPipe, MoneyPipe, MonthNamePipe, PercentPipe } from '../../core/format';
 import type { DayChangeBasis, MonthlySummary, NetWorthHistory } from '../../core/models';
+import { Notifications } from '../../core/notifications';
 import { dayChangeHint, dayChangeLabel, monthYear } from '../portfolio/periods';
 import { Prefs } from '../../core/prefs';
-import { Toasts } from '../../core/toast';
 import { ChartComponent } from '../../shared/chart';
 import {
   SERIES_COLORS,
@@ -23,8 +22,6 @@ import {
 } from '../../shared/chart-options';
 import { ProgressComponent } from '../../shared/progress';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { HlmInputImports } from '@spartan-ng/helm/input';
-import { parseAmount } from '../../shared/parse-amount';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { NgIcon } from '@ng-icons/core';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
@@ -34,7 +31,7 @@ import { PageHeaderComponent } from '../../shared/page-header';
 
 /**
  * Home overview: where things stand today (net worth, latest month's cash flow, portfolio), the selected
- * year's summary, what needs attention (pending recurring, goals) and the month-by-month detail.
+ * year's summary, what needs attention (the inbox, goals) and the month-by-month detail.
  * Every figure comes from the API; the view only formats and arranges it.
  */
 @Component({
@@ -43,7 +40,6 @@ import { PageHeaderComponent } from '../../shared/page-header';
     NgIcon,
     HlmTableImports,
     HlmButtonImports,
-    HlmInputImports,
     ChartComponent,
     ProgressComponent,
     TranslatePipe,
@@ -687,78 +683,25 @@ import { PageHeaderComponent } from '../../shared/page-header';
       </section>
     }
 
-    <!-- Needs attention: recurring to confirm, then goals. -->
-    @let pendingList = pending.value() ?? [];
-    <section class="mt-6 grid items-start gap-4" [class.xl:grid-cols-2]="pendingList.length > 0">
-      @if (pendingList.length) {
-        <div class="card">
-          <div class="mb-3 flex items-center justify-between gap-2">
-            <h2 class="card-title !mb-0">
-              <ng-icon name="lucideCalendarClock" class="!text-amber-600 dark:!text-amber-400" />
-              {{ 'recurring.pendingTitle' | translate }}
+    <!-- Needs attention: what waits in the inbox, then goals. -->
+    <section class="mt-6 grid items-start gap-4" [class.xl:grid-cols-2]="waiting() > 0">
+      @if (waiting()) {
+        <div class="card flex flex-wrap items-center gap-3" data-testid="inbox-card">
+          <span
+            class="hero-icon bg-amber-500/10 text-amber-700 dark:text-amber-300"
+            aria-hidden="true"
+          >
+            <ng-icon [name]="icons.inbox" />
+          </span>
+          <div class="min-w-48 flex-1">
+            <h2 class="num font-semibold">
+              {{ 'dashboard.waiting' | translate: { count: waiting() } }}
             </h2>
-            <span
-              class="num rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-700 dark:text-amber-300"
-              >{{ 'dashboard.pendingCount' | translate: { count: pendingList.length } }}</span
-            >
+            <p class="text-muted-foreground text-xs">{{ 'dashboard.waitingHint' | translate }}</p>
           </div>
-          <ul class="divide-y">
-            @for (e of pendingList; track e.id) {
-              <li class="flex items-center gap-3 py-2.5">
-                <span
-                  class="hero-icon"
-                  [class]="
-                    e.type === 'Income'
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                      : 'bg-muted text-muted-foreground'
-                  "
-                  aria-hidden="true"
-                >
-                  <ng-icon [name]="e.type === 'Income' ? 'lucideArrowDownLeft' : 'lucideRepeat'" />
-                </span>
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-sm font-medium">{{ e.name }}</p>
-                  <p class="text-xs text-muted-foreground">{{ e.dueOn | day }}</p>
-                </div>
-                <!-- The amount can be corrected before confirming (a bill or salary that varies). -->
-                <input
-                  hlmInput
-                  class="num h-8 w-24 text-right text-sm font-semibold"
-                  [class.tone-pos]="e.type === 'Income'"
-                  inputmode="decimal"
-                  [attr.aria-label]="'recurring.confirmValue' | translate: { name: e.name }"
-                  [value]="pendingAmounts()[e.id] ?? formatAmount(e.amount)"
-                  (input)="setPendingAmount(e.id, $any($event.target).value)"
-                  (keydown.enter)="confirm(e.id)"
-                />
-                <div class="flex shrink-0 items-center gap-1">
-                  <button
-                    hlmBtn
-                    variant="ghost"
-                    size="sm"
-                    (click)="skip(e.id)"
-                    [attr.aria-label]="('recurring.skip' | translate) + ' · ' + e.name"
-                  >
-                    <ng-icon name="lucideSkipForward" /><span class="hidden sm:inline">{{
-                      'recurring.skip' | translate
-                    }}</span>
-                  </button>
-                  <button
-                    hlmBtn
-                    variant="outline"
-                    size="sm"
-                    (click)="confirm(e.id)"
-                    [attr.aria-label]="('recurring.confirm' | translate) + ' · ' + e.name"
-                  >
-                    <ng-icon name="lucideCheck" class="text-primary" /><span
-                      class="hidden sm:inline"
-                      >{{ 'recurring.confirm' | translate }}</span
-                    >
-                  </button>
-                </div>
-              </li>
-            }
-          </ul>
+          <a hlmBtn variant="outline" size="sm" class="ml-auto" routerLink="/inbox">
+            {{ 'dashboard.openInbox' | translate }}<ng-icon name="lucideChevronRight" />
+          </a>
         </div>
       }
 
@@ -776,8 +719,8 @@ import { PageHeaderComponent } from '../../shared/page-header';
         </div>
         <div
           class="grid gap-x-8 gap-y-5"
-          [class.sm:grid-cols-2]="!pendingList.length"
-          [class.xl:grid-cols-3]="!pendingList.length"
+          [class.sm:grid-cols-2]="!waiting()"
+          [class.xl:grid-cols-3]="!waiting()"
         >
           @for (g of goals.value() ?? []; track g.id) {
             <div>
@@ -1024,7 +967,6 @@ export class DashboardComponent {
   private readonly events = inject(DataEvents);
   private readonly prefs = inject(Prefs);
   private readonly router = inject(Router);
-  private readonly toasts = inject(Toasts);
   private readonly i18n = inject(TranslateService);
   protected readonly quick = inject(QuickAdd);
   protected readonly colors = SERIES_COLORS;
@@ -1041,10 +983,7 @@ export class DashboardComponent {
     params: this.key,
     stream: ({ params }) => this.api.annual(params.year),
   });
-  protected readonly pending = liveResource({
-    params: () => this.events.version(),
-    stream: () => this.api.expected(),
-  });
+  protected readonly waiting = inject(Notifications).inboxCount;
   protected readonly loans = liveResource({
     params: () => this.events.version(),
     stream: () => this.api.loans(),
@@ -1318,33 +1257,5 @@ export class DashboardComponent {
     void this.router.navigate(['/monthly'], {
       queryParams: { period: `${this.year()}-${String(month).padStart(2, '0')}` },
     });
-  }
-
-  /** Amounts typed into pending items before confirming, by item id. */
-  protected readonly pendingAmounts = signal<Record<string, string>>({});
-  protected formatAmount = (n: number) => String(n).replace('.', ',');
-  protected setPendingAmount(id: string, value: string) {
-    this.pendingAmounts.update((a) => ({ ...a, [id]: value }));
-  }
-
-  protected async confirm(id: string) {
-    const typed = this.pendingAmounts()[id];
-    const amount = typed === undefined ? null : parseAmount(typed);
-    try {
-      await firstValueFrom(this.api.confirmExpected(id, amount ? { amount } : {}));
-      this.events.bump();
-      this.toasts.show(this.i18n.instant('recurring.confirmed'));
-    } catch (err) {
-      this.toasts.error(err);
-    }
-  }
-
-  protected async skip(id: string) {
-    try {
-      await firstValueFrom(this.api.skipExpected(id));
-      this.events.bump();
-    } catch (err) {
-      this.toasts.error(err);
-    }
   }
 }

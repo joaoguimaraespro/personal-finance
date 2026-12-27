@@ -65,6 +65,10 @@ namespace Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("interest_payout");
 
+                    b.Property<bool>("IsTemporary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_temporary");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(32)
