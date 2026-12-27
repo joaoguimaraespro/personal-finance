@@ -130,6 +130,19 @@ public sealed class InboxMatcherRecurringTests
     }
 
     [Fact]
+    public void Both_sides_of_a_transfer_are_recognised_as_the_same_entry()
+    {
+        var entry = Entry(Template("Put aside", TransactionType.Transfer, 200m, counter: Savings));
+        var sent = Movement(-200m);
+        var received = Movement(200m, 1, account: Savings);
+
+        var matches = InboxMatcher.Match([sent, received], new MatchPool([entry], [], [], []), Rules);
+
+        matches[sent.Id].Match.ShouldNotBeNull().Id.ShouldBe(entry.Id);
+        matches[received.Id].Match.ShouldNotBeNull().Id.ShouldBe(entry.Id);
+    }
+
+    [Fact]
     public void A_known_merchant_wins_over_a_closer_amount()
     {
         var category = Guid.NewGuid();

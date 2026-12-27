@@ -217,7 +217,8 @@ import the same movement and check that it is linked, not booked twice.
 - **FR-006**: A waiting movement MUST be suggested as a pending entry when account, direction and currency are the same,
   the amount is within the tolerance and the booking day is within the window; except when the movement is a transfer to
   another own account the entry does not name, or its merchant has a learned rule that files it differently.
-- **FR-007**: An entry MUST be suggested for one movement at most, and a movement MUST have one preselected entry at
+- **FR-007**: An entry MUST be suggested for one movement at most (both sides of a transfer between two fed accounts
+  count as one: confirming either links the other), and a movement MUST have one preselected entry at
   most; equally good entries are all offered with none preselected.
 - **FR-008**: The item MUST show the entry's name and period, the expected amount, the difference when there is one, and
   the tolerance used, before it is confirmed.

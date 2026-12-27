@@ -65,7 +65,8 @@ public sealed record MatchPool(
 
 /// <summary>
 /// Recognises waiting movements as recurring entries or as payments with people. It only proposes: nothing is booked
-/// or settled until the owner confirms.
+/// or settled until the owner confirms. An entry goes to one movement of each account it moves money on, so both sides
+/// of a transfer are recognised.
 /// </summary>
 public static class InboxMatcher
 {
@@ -127,8 +128,8 @@ public static class InboxMatcher
         }
 
         var result = new Dictionary<Guid, InboxMatches>();
-        var chosen = new HashSet<Guid>();
-        var offered = new Dictionary<Guid, Rank>();
+        var chosen = new HashSet<(Guid Entry, Guid Account)>();
+        var offered = new Dictionary<(Guid Entry, Guid Account), Rank>();
         foreach (var best in fits.OrderBy(f => f.Rank).ThenBy(f => f.Movement.BookedOn))
         {
             if (result.ContainsKey(best.Movement.Id) || !IsFree(best))
@@ -139,14 +140,14 @@ public static class InboxMatcher
             var equal = fits.Where(f => f.Movement == best.Movement && f.Rank == best.Rank && IsFree(f)).ToList();
             if (equal.Count == 1)
             {
-                chosen.Add(best.Match.Id);
+                chosen.Add(KeyOf(best));
                 result[best.Movement.Id] = new InboxMatches(best.Match, []);
                 continue;
             }
 
             foreach (var fit in equal)
             {
-                offered[fit.Match.Id] = best.Rank;
+                offered[KeyOf(fit)] = best.Rank;
             }
 
             result[best.Movement.Id] = new InboxMatches(null, equal.Select(f => f.Match).ToList());
@@ -154,8 +155,10 @@ public static class InboxMatcher
 
         return result;
 
-        bool IsFree(Fit fit) => !chosen.Contains(fit.Match.Id) &&
-                                (!offered.TryGetValue(fit.Match.Id, out var rank) || rank == fit.Rank);
+        static (Guid, Guid) KeyOf(Fit fit) => (fit.Match.Id, fit.Movement.AccountId);
+
+        bool IsFree(Fit fit) => !chosen.Contains(KeyOf(fit)) &&
+                                (!offered.TryGetValue(KeyOf(fit), out var rank) || rank == fit.Rank);
     }
 
     private static Fit? FitOf(BankMovement movement, RecurringTransaction template, DateOnly on, decimal amount,

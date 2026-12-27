@@ -157,6 +157,7 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         var keys = movements.Select(m => m.MerchantKey).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         var rules = await db.CategoryRules.Where(r => keys.Contains(r.MerchantKey)).ToDictionaryAsync(r => r.MerchantKey, ct);
         var active = await ActiveCategoryTypesAsync(ct);
+        var people = await Suggestions.PeopleAsync(db, ct);
         var suffixes = batch.Movements
             .GroupBy(m => m.Draft.Identity.Trim(), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().CounterpartyAccountSuffix, StringComparer.Ordinal);
@@ -164,7 +165,7 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
         foreach (var movement in movements)
         {
             movement.Suggest(Suggestions.For(movement, suffixes.GetValueOrDefault(movement.Identity), rules, active,
-                batch.OwnAccountsBySuffix));
+                batch.OwnAccountsBySuffix, people));
         }
     }
 
@@ -192,7 +193,9 @@ public sealed class BankInbox(IFinanceDb db, TimeProvider clock, ICategorySugges
             .OrderBy(c => c.SortOrder)
             .Select(c => new ActiveCategory(c.Id, c.Key, c.Name, c.Type))
             .ToListAsync(ct);
-        await Suggestions.AddAiSuggestionsAsync(movements, enabled: true, suggester, categories, ct);
+        var matches = await InboxMatching.ForWaitingAsync(db, ct, movements);
+        var unknown = movements.Where(m => matches.GetValueOrDefault(m.Id) is not { IsEmpty: false }).ToList();
+        await Suggestions.AddAiSuggestionsAsync(unknown, enabled: true, suggester, categories, ct);
     }
 
     /// <summary>

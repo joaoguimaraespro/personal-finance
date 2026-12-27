@@ -40,7 +40,7 @@ recurring entries or payments with people when the inbox is read, and confirming
 - `Finance.Application/Inbox/InboxMatcher.cs`: pure functions over loaded rows. In: waiting movements, entries with
   templates, hand-confirmed entries with unlinked transactions, people with balances and open shares, learned rules, the
   settings. Out: per movement an `InboxMatch` (`Recurring`, `AlreadyRecorded` or `Person`) or several candidates.
-- `Finance.Application/Inbox/InboxMatches.cs` loads those rows once per call and runs the matcher.
+- `Finance.Application/Inbox/InboxMatching.cs` loads those rows once per call and runs the matcher.
 - **Worked out when read, not stored at arrival.** Entries are proposed and debts are created after a movement arrives;
   a stored suggestion would go stale. `BankMovement.Suggested*` keeps its meaning.
 - Ranking of entries: merchant already filed under the entry's category, then amount difference, then days apart. A

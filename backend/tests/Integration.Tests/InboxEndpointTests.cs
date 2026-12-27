@@ -19,6 +19,7 @@ public sealed class InboxEndpointTests(ApiFactory factory)
     [
         ("GET", "/api/inbox"),
         ("GET", "/api/inbox/count"),
+        ("GET", $"/api/inbox/{AnyId}/options"),
         ("POST", $"/api/inbox/{AnyId}/confirm"),
         ("POST", "/api/inbox/confirm-all"),
         ("POST", $"/api/inbox/{AnyId}/link"),

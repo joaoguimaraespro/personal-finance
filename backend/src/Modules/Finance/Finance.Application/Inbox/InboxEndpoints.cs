@@ -36,7 +36,9 @@ public sealed record InboxItemDto(
     SuggestionSource SuggestionSource,
     bool IsFlagged,
     IReadOnlyList<InboxTransactionDto> DuplicateCandidates,
-    InboxTransactionDto? LinkedTransaction);
+    InboxTransactionDto? LinkedTransaction,
+    InboxMatch? Match = null,
+    IReadOnlyList<InboxMatch>? MatchCandidates = null);
 
 public sealed record LinkRequest(Guid TransactionId);
 
@@ -64,6 +66,9 @@ public static class InboxEndpoints
 
         group.MapGet("/count", async (IFinanceDb db, CancellationToken ct) =>
             Results.Ok(new { New = await CountNewAsync(db, ct) }));
+
+        group.MapGet("/{id:guid}/options", async (Guid id, IFinanceDb db, CancellationToken ct) =>
+            (await InboxMatching.OptionsAsync(db, id, ct)).ToHttp(Results.Ok));
 
         group.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmRequest? req, IFinanceDb db,
                 InterestAccrualService interest, TimeProvider clock, CancellationToken ct) =>
@@ -157,12 +162,22 @@ public static class InboxEndpoints
             .Select(t => new InboxTransactionDto(t.Id, t.OccurredOn, t.Description, t.OriginalAmount))
             .ToDictionaryAsync(t => t.Id, ct);
 
-        return movements.Select(m => new InboxItemDto(m.Id, m.AccountId, names.GetValueOrDefault(m.AccountId, ""),
+        var matches = list == InboxList.New
+            ? await InboxMatching.ForWaitingAsync(db, ct)
+            : new Dictionary<Guid, InboxMatches>();
+
+        return movements.Select(m => (Movement: m, Found: matches.GetValueOrDefault(m.Id, InboxMatches.None)))
+            .Select(x => ToDto(x.Movement, x.Found, names, transactions)).ToList();
+    }
+
+    private static InboxItemDto ToDto(BankMovement m, InboxMatches found, IReadOnlyDictionary<Guid, string> names,
+        IReadOnlyDictionary<Guid, InboxTransactionDto> transactions) =>
+        new InboxItemDto(m.Id, m.AccountId, names.GetValueOrDefault(m.AccountId, ""),
             m.BookedOn, m.Amount, m.Currency, m.Direction, m.Description, m.Counterparty, m.SuggestedType,
             m.SuggestedCategoryId, m.SuggestedCounterAccountId, m.SuggestionSource, m.IsFlagged,
             m.IsFlagged
                 ? m.DuplicateCandidates.Select(transactions.GetValueOrDefault).OfType<InboxTransactionDto>().ToList()
                 : [],
-            m.TransactionId is { } linked ? transactions.GetValueOrDefault(linked) : null)).ToList();
-    }
+            m.TransactionId is { } linked ? transactions.GetValueOrDefault(linked) : null,
+            found.Match, found.Candidates);
 }

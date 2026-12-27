@@ -1,5 +1,7 @@
 using Finance.Application.Abstractions;
 using Finance.Application.Interest;
+using Finance.Application.Recurring;
+using Finance.Application.Sharing;
 using Finance.Application.Transactions;
 using Finance.Domain.Categories;
 using Finance.Domain.Inbox;
@@ -11,7 +13,8 @@ namespace Finance.Application.Inbox;
 
 /// <summary>
 /// How the owner files an inbox item. Every field is optional: what is left out comes from the suggestion. A
-/// <see cref="FxRate"/> is needed only for a movement in another currency than the euro.
+/// <see cref="FxRate"/> is needed only for a movement in another currency than the euro. With an
+/// <see cref="ExpectedId"/> the movement fulfils that recurring entry, which says the type, category and accounts.
 /// </summary>
 public sealed record ConfirmRequest(
     TransactionType? Type = null,
@@ -19,7 +22,8 @@ public sealed record ConfirmRequest(
     ExpenseNature? Nature = null,
     Guid? CounterAccountId = null,
     string? Description = null,
-    decimal? FxRate = null);
+    decimal? FxRate = null,
+    Guid? ExpectedId = null);
 
 public sealed record ConfirmAllResult(int Confirmed, int Skipped);
 
@@ -66,6 +70,11 @@ public static class InboxCommands
             return BankMovementErrors.NotNew;
         }
 
+        if (request.ExpectedId is { } expectedId)
+        {
+            return await FulfilAsync(db, interest, clock, movement, expectedId, request, ct);
+        }
+
         var draft = DraftFor(movement, request);
         if (draft.IsFailure)
         {
@@ -87,9 +96,32 @@ public static class InboxCommands
         return new Booking(created.Value, learned);
     }
 
+    private static async Task<Result<Booking>> FulfilAsync(IFinanceDb db, InterestAccrualService interest,
+        TimeProvider clock, BankMovement movement, Guid expectedId, ConfirmRequest request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var fulfilled = await RecurringCommands.FulfilAsync(db, expectedId, movement, ExternalId(movement), request.FxRate,
+            request.Description, now, ct);
+        if (fulfilled.IsFailure)
+        {
+            return fulfilled.Error;
+        }
+
+        var transaction = fulfilled.Value;
+        movement.Confirm(transaction.Id, now);
+        await LinkOtherLegAsync(db, movement, transaction, now, ct);
+        var learned = await LearnAsync(db, movement, transaction, now, ct);
+        await db.SaveChangesAsync(ct);
+        Guid?[] touched = [transaction.AccountId, transaction.CounterAccountId];
+        await TemporaryPeople.SyncAsync(db, transaction.Id, touched, now, ct);
+        await interest.TryRecalculateAsync(touched, ct);
+        return new Booking(transaction, learned);
+    }
+
     /// <summary>
     /// Confirms, as suggested, every item that is ready (<see cref="BankMovement.IsReadyToConfirm"/>), or only those
-    /// of <paramref name="ids"/> when given. What the confirmations teach reaches the other waiting items only at the
+    /// of <paramref name="ids"/> when given. A recurring entry is confirmed when the amount is the expected one; another
+    /// amount, several candidates, an entry already recorded and a payment with a person wait for the owner. What the confirmations teach reaches the other waiting items only at the
     /// end, so nothing is booked under a suggestion the owner has not seen.
     /// </summary>
     public static async Task<ConfirmAllResult> ConfirmAllAsync(IFinanceDb db, InterestAccrualService interest,
@@ -102,11 +134,23 @@ public static class InboxCommands
         }
 
         var open = await query.OrderBy(m => m.BookedOn).ToListAsync(ct);
+        var matches = open.Count == 0 ? new Dictionary<Guid, InboxMatches>() : await InboxMatching.ForWaitingAsync(db, ct);
+        var people = await Suggestions.PeopleAsync(db, ct);
+        var ready = open
+            .Select(m => (Movement: m, Request: ReadyRequest(m, matches.GetValueOrDefault(m.Id, InboxMatches.None), people)))
+            .Where(r => r.Request is not null)
+            .OrderBy(r => r.Request!.ExpectedId is null)
+            .ToList();
         var confirmed = 0;
         var learned = new HashSet<CategoryRule>();
-        foreach (var movement in open.Where(m => m.IsReadyToConfirm()))
+        foreach (var (movement, request) in ready)
         {
-            var booked = await BookAsync(db, interest, clock, movement.Id, new ConfirmRequest(), ct);
+            if (movement.State != BankMovementState.New)
+            {
+                continue;
+            }
+
+            var booked = await BookAsync(db, interest, clock, movement.Id, request!, ct);
             if (booked.IsFailure)
             {
                 continue;
@@ -122,6 +166,18 @@ public static class InboxCommands
         await Suggestions.RefreshWaitingAsync(db, learned, ct);
 
         return new ConfirmAllResult(confirmed, open.Count(m => m.State == BankMovementState.New));
+    }
+
+    /// <summary>How "Confirm all" files a waiting movement; null when it is left for the owner.</summary>
+    public static ConfirmRequest? ReadyRequest(BankMovement movement, InboxMatches found, IReadOnlySet<Guid> people)
+    {
+        if (found.Match is { Kind: InboxMatchKind.Recurring, Difference: 0m } entry)
+        {
+            return new ConfirmRequest(ExpectedId: entry.Id);
+        }
+
+        var isPayment = movement.SuggestedCounterAccountId is { } other && people.Contains(other);
+        return found.IsEmpty && movement.IsReadyToConfirm() && !isPayment ? new ConfirmRequest() : null;
     }
 
     /// <summary>The movement is already in the ledger as <paramref name="transactionId"/>: record it, create nothing.</summary>
@@ -286,6 +342,9 @@ public static class InboxErrors
 {
     public static readonly Error TypeDoesNotFitDirection = Error.Validation("Inbox.Type",
         "Money that left the account is an expense or a transfer; money that came in is an income, a refund or a transfer.");
+
+    public static readonly Error EntryDoesNotFit = Error.Validation("Inbox.Expected",
+        "The recurring entry is on another account or moves money the other way.");
 
     public static readonly Error CounterAccountRequired =
         Error.Validation("Inbox.CounterAccount", "A transfer needs the other account.");
