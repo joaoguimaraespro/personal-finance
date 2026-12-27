@@ -33,16 +33,32 @@ public sealed record NetWorthPoint(DateOnly Date, decimal Assets, decimal Liabil
 public sealed class NetWorthService(IInvestmentsDb db, IFinanceDb finance, PortfolioQueries portfolio, FxRates fx,
     TimeProvider clock)
 {
+    private const string InvestmentsGroup = "investments";
+
     public async Task<NetWorthBreakdown> ComputeAsync(CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var lines = new List<NetWorthLine>();
-
-        // Bank/cash/card/loan accounts: balances from the ledger. Broker accounts are valued from positions.
         var accounts = await finance.Accounts.AsNoTracking()
             .Where(a => a.ArchivedAtUtc == null && a.Kind != AccountKind.Broker).ToListAsync(ct);
-        var balances = await AccountBalances.ComputeAsync(finance, accounts, today, ct);
-        var factors = await fx.EurPerUnitAsync(accounts.Select(a => a.Currency), today, ct);
+        var assets = await db.ManualAssets.AsNoTracking().Include(m => m.Valuations)
+            .Where(m => m.ArchivedAtUtc == null).ToListAsync(ct);
+        var factors = await fx.EurPerUnitAsync(accounts.Select(a => a.Currency).Concat(assets.Select(a => a.Currency)),
+            today, ct);
+        var lines = await LinesOnAsync(today, accounts, assets, factors, ct);
+        var summary = await portfolio.SummaryAsync(new PortfolioScope(), ct);
+        lines.AddRange(summary.Accounts.Select(a => new NetWorthLine(InvestmentsGroup, a.Name, a.MarketValue + a.Cash)));
+        return Total(today, lines);
+    }
+
+    /// <summary>
+    /// Everything but the broker accounts at the end of <paramref name="day"/>: bank, cash, card, loan and people
+    /// accounts from their balances, and hand-entered assets at their value then.
+    /// </summary>
+    private async Task<List<NetWorthLine>> LinesOnAsync(DateOnly day, IReadOnlyCollection<Account> accounts,
+        IEnumerable<ManualAsset> assets, IReadOnlyDictionary<string, decimal> factors, CancellationToken ct)
+    {
+        var lines = new List<NetWorthLine>();
+        var balances = await AccountBalances.ComputeAsync(finance, accounts, day, ct);
         foreach (var a in accounts)
         {
             var eur = decimal.Round(balances[a.Id] * factors.GetValueOrDefault(a.Currency, 0), 2);
@@ -61,26 +77,25 @@ public sealed class NetWorthService(IInvestmentsDb db, IFinanceDb finance, Portf
                 : new NetWorthLine(a.RestrictedUse ? "restricted" : "cash", a.Name, eur));
         }
 
-        var summary = await portfolio.SummaryAsync(new PortfolioScope(), ct);
-        lines.AddRange(summary.Accounts.Select(a => new NetWorthLine("investments", a.Name, a.MarketValue + a.Cash)));
-
-        var assets = await db.ManualAssets.AsNoTracking().Include(m => m.Valuations)
-            .Where(m => m.ArchivedAtUtc == null).ToListAsync(ct);
-        var assetFactors = await fx.EurPerUnitAsync(assets.Select(a => a.Currency), today, ct);
         foreach (var m in assets)
         {
-            var value = decimal.Round((m.ValueOn(today) ?? 0) * assetFactors.GetValueOrDefault(m.Currency, 0), 2);
+            var value = decimal.Round((m.ValueOn(day) ?? 0) * factors.GetValueOrDefault(m.Currency, 0), 2);
             lines.Add(new NetWorthLine(m.IsLiability ? "liability" : "manual", m.Name, value));
         }
 
+        return lines;
+    }
+
+    private static NetWorthBreakdown Total(DateOnly day, List<NetWorthLine> lines)
+    {
         var cash = lines.Where(l => l.Group == "cash").Sum(l => l.Value);
         var restricted = lines.Where(l => l.Group == "restricted").Sum(l => l.Value);
-        var investments = lines.Where(l => l.Group == "investments").Sum(l => l.Value);
+        var investments = lines.Where(l => l.Group == InvestmentsGroup).Sum(l => l.Value);
         var manual = lines.Where(l => l.Group == "manual").Sum(l => l.Value);
         var receivable = lines.Where(l => l.Group == "receivable").Sum(l => l.Value);
         var liabilities = lines.Where(l => l.Group == "liability").Sum(l => l.Value);
         var totalAssets = cash + restricted + investments + manual + receivable;
-        return new NetWorthBreakdown(today, totalAssets, liabilities, totalAssets - liabilities, cash, investments,
+        return new NetWorthBreakdown(day, totalAssets, liabilities, totalAssets - liabilities, cash, investments,
             manual, lines, restricted, receivable);
     }
 
@@ -198,13 +213,7 @@ public sealed class NetWorthService(IInvestmentsDb db, IFinanceDb finance, Portf
     public async Task SnapshotAsync(CancellationToken ct)
     {
         var current = await ComputeAsync(ct);
-        var breakdown = JsonSerializer.Serialize(new
-        {
-            current.Cash,
-            current.Investments,
-            current.ManualAssets,
-            current.Liabilities,
-        });
+        var breakdown = Serialise(current);
         var existing = await db.NetWorthSnapshots.FirstOrDefaultAsync(s => s.Date == current.Date, ct);
         if (existing is null)
         {
@@ -217,4 +226,68 @@ public sealed class NetWorthService(IInvestmentsDb db, IFinanceDb finance, Portf
 
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// Recomputes the days already recorded that the bank balances read since <paramref name="readSince"/> cover: a
+    /// bank often reports a balance dated before the day it is read. Investments keep the value recorded that day. A
+    /// day whose recorded investments or exchange rates are missing is left as it is.
+    /// </summary>
+    public async Task RefreshAfterReadingsAsync(DateTimeOffset readSince, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var from = await finance.BankBalanceReadings.Where(r => r.ReadAtUtc >= readSince)
+            .MinAsync(r => (DateOnly?)r.On, ct);
+        var recorded = await db.NetWorthSnapshots.Where(s => s.Date >= from && s.Date < today).ToListAsync(ct);
+        if (recorded.Count == 0)
+        {
+            return;
+        }
+
+        var accounts = await finance.Accounts.AsNoTracking().Where(a => a.Kind != AccountKind.Broker).ToListAsync(ct);
+        var assets = await db.ManualAssets.AsNoTracking().Include(m => m.Valuations).ToListAsync(ct);
+        foreach (var snapshot in recorded)
+        {
+            if (RecordedInvestments(snapshot) is not { } investments)
+            {
+                continue;
+            }
+
+            var day = snapshot.Date;
+            var held = accounts.Where(a => a.OpeningBalanceOn <= day && WasOpen(a.ArchivedAtUtc, day)).ToList();
+            var owned = assets.Where(m => WasOpen(m.ArchivedAtUtc, day)).ToList();
+            var currencies = held.Select(a => a.Currency).Concat(owned.Select(m => m.Currency)).Distinct().ToList();
+            var factors = await fx.EurPerUnitAsync(currencies, day, ct);
+            if (currencies.Exists(c => !factors.ContainsKey(c)))
+            {
+                continue;
+            }
+
+            var lines = await LinesOnAsync(day, held, owned, factors, ct);
+            lines.Add(new NetWorthLine(InvestmentsGroup, InvestmentsGroup, investments));
+            var total = Total(day, lines);
+            snapshot.Update(total.Assets, total.Liabilities, Serialise(total));
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static bool WasOpen(DateTimeOffset? archivedAtUtc, DateOnly day) =>
+        archivedAtUtc is not { } archived || DateOnly.FromDateTime(archived.UtcDateTime) > day;
+
+    private static decimal? RecordedInvestments(NetWorthSnapshot snapshot)
+    {
+        using var parts = JsonDocument.Parse(snapshot.Breakdown);
+        return parts.RootElement.TryGetProperty(nameof(NetWorthBreakdown.Investments), out var value) &&
+               value.TryGetDecimal(out var investments)
+            ? investments
+            : null;
+    }
+
+    private static string Serialise(NetWorthBreakdown breakdown) => JsonSerializer.Serialize(new
+    {
+        breakdown.Cash,
+        breakdown.Investments,
+        breakdown.ManualAssets,
+        breakdown.Liabilities,
+    });
 }
