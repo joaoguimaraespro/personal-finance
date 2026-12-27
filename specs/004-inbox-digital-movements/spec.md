@@ -36,11 +36,12 @@ UI evidence: required.
 
 ## Decisions for the owner
 
-These are product choices. The spec is written with the recommended option; the owner can change any at review.
+These are product choices. D1 is decided. The others are written with the
+recommended option; the owner can change any at review.
 
 | # | Question | Recommended (used below) | Alternatives |
 |---|---|---|---|
-| D1 | Quick-add on an account fed by a bank | **Warn and allow.** It steers to the inbox and still works when a sync fails; an exact match within 3 days is linked, not booked twice | Block; allow silently |
+| D1 | Quick-add on an account fed by a bank | **Warn and allow** (decided by the owner on 2026-12-27). It steers to the inbox and still works when a sync fails; an exact match within 3 days is linked, not booked twice | Block; allow silently |
 | D2 | Tolerance and window | **±10 % and ±5 days**, shown on each match and editable next to the inbox rules | Fixed values; a value per recurring entry |
 | D3 | What "Confirm all" takes | **Recurring matches with the exact amount only.** Different amounts and payments with people are confirmed one by one | Every match |
 | D4 | An expected entry whose movement never comes | **After the window it counts as "Not seen at the bank"**, with Record by hand and Skip | Wait forever; skip it automatically |
