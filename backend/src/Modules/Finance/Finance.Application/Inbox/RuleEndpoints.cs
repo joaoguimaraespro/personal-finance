@@ -23,7 +23,8 @@ public sealed record CategoryRuleDto(
 
 public sealed record RuleRequest(TransactionType Type, Guid? CategoryId, ExpenseNature? Nature, Guid? CounterAccountId);
 
-/// <summary>The learned merchant rules: the owner can see, change and delete them; later items use the change.</summary>
+/// <summary>The learned merchant rules: the owner can see, change and delete them. A change also
+/// reaches the items already waiting.</summary>
 public static class RuleEndpoints
 {
     public static readonly Error CategoryDoesNotFit = Error.Validation("CategoryRule.Category",
@@ -78,6 +79,7 @@ public static class RuleEndpoints
         if (edited.IsSuccess)
         {
             await db.SaveChangesAsync(ct);
+            await Suggestions.RefreshWaitingAsync(db, [rule], ct);
         }
 
         return edited;

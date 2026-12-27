@@ -135,6 +135,16 @@ describe('Accounts: the bank balance of a linked account', () => {
     expect(adjust()).toBeNull();
   });
 
+  it('keeps the sign and the amount on the same line, on the card and in the question', async () => {
+    const ask = vi.spyOn(TestBed.inject(Confirm), 'ask').mockResolvedValue(false);
+    await open(linked);
+    adjust()?.click();
+    await settle();
+
+    expect(text('records-difference')).toContain('+\u2060');
+    expect(ask.mock.calls[0]?.[0]).toContain('+\u2060');
+  });
+
   it('books nothing when the confirmation is declined', async () => {
     const ask = vi.spyOn(TestBed.inject(Confirm), 'ask').mockResolvedValue(false);
     await open(linked);

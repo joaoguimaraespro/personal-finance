@@ -26,13 +26,33 @@ public sealed record ConfirmAllResult(int Confirmed, int Skipped);
 /// <summary>
 /// The owner's decisions on inbox items. Confirming creates the ledger transaction through
 /// <see cref="TransactionCommands.CreateAsync"/>, so it gets the same checks and audit trail as a manual entry, with
-/// the movement's source and identity; it also teaches the merchant's rule. Linking creates nothing.
+/// the movement's source and identity; it also teaches the merchant's rule, which then suggests the same for the
+/// merchant's other waiting items. Linking creates nothing.
 /// </summary>
 public static class InboxCommands
 {
+    private sealed record Booking(Transaction Transaction, CategoryRule? Learned);
+
     public static string ExternalId(BankMovement movement) => $"bank:{movement.Id}";
 
     public static async Task<Result<Transaction>> ConfirmAsync(IFinanceDb db, InterestAccrualService interest,
+        TimeProvider clock, Guid movementId, ConfirmRequest request, CancellationToken ct)
+    {
+        var booked = await BookAsync(db, interest, clock, movementId, request, ct);
+        if (booked.IsFailure)
+        {
+            return booked.Error;
+        }
+
+        if (booked.Value.Learned is { } rule)
+        {
+            await Suggestions.RefreshWaitingAsync(db, [rule], ct);
+        }
+
+        return booked.Value.Transaction;
+    }
+
+    private static async Task<Result<Booking>> BookAsync(IFinanceDb db, InterestAccrualService interest,
         TimeProvider clock, Guid movementId, ConfirmRequest request, CancellationToken ct)
     {
         var movement = await db.BankMovements.FirstOrDefaultAsync(m => m.Id == movementId, ct);
@@ -62,14 +82,15 @@ public static class InboxCommands
         var now = clock.GetUtcNow();
         movement.Confirm(created.Value.Id, now);
         await LinkOtherLegAsync(db, movement, created.Value, now, ct);
-        await LearnAsync(db, movement, created.Value, now, ct);
+        var learned = await LearnAsync(db, movement, created.Value, now, ct);
         await db.SaveChangesAsync(ct);
-        return created.Value;
+        return new Booking(created.Value, learned);
     }
 
     /// <summary>
     /// Confirms, as suggested, every item that is ready (<see cref="BankMovement.IsReadyToConfirm"/>), or only those
-    /// of <paramref name="ids"/> when given.
+    /// of <paramref name="ids"/> when given. What the confirmations teach reaches the other waiting items only at the
+    /// end, so nothing is booked under a suggestion the owner has not seen.
     /// </summary>
     public static async Task<ConfirmAllResult> ConfirmAllAsync(IFinanceDb db, InterestAccrualService interest,
         TimeProvider clock, CancellationToken ct, IReadOnlyCollection<Guid>? ids = null)
@@ -82,13 +103,23 @@ public static class InboxCommands
 
         var open = await query.OrderBy(m => m.BookedOn).ToListAsync(ct);
         var confirmed = 0;
+        var learned = new HashSet<CategoryRule>();
         foreach (var movement in open.Where(m => m.IsReadyToConfirm()))
         {
-            if ((await ConfirmAsync(db, interest, clock, movement.Id, new ConfirmRequest(), ct)).IsSuccess)
+            var booked = await BookAsync(db, interest, clock, movement.Id, new ConfirmRequest(), ct);
+            if (booked.IsFailure)
             {
-                confirmed++;
+                continue;
+            }
+
+            confirmed++;
+            if (booked.Value.Learned is { } rule)
+            {
+                learned.Add(rule);
             }
         }
+
+        await Suggestions.RefreshWaitingAsync(db, learned, ct);
 
         return new ConfirmAllResult(confirmed, open.Count(m => m.State == BankMovementState.New));
     }
@@ -205,7 +236,7 @@ public static class InboxCommands
     private static Guid? OtherAccount(Guid accountId, Guid transactionAccountId, Guid? counterAccountId) =>
         transactionAccountId == accountId ? counterAccountId : transactionAccountId;
 
-    private static async Task LearnAsync(IFinanceDb db, BankMovement movement, Transaction transaction,
+    private static async Task<CategoryRule?> LearnAsync(IFinanceDb db, BankMovement movement, Transaction transaction,
         DateTimeOffset now, CancellationToken ct)
     {
         var draft = new TransactionDraft(transaction.Type, transaction.OccurredOn, transaction.OriginalAmount,
@@ -213,22 +244,23 @@ public static class InboxCommands
             transaction.CounterAccountId, IsRefund: transaction.IsRefund);
         if (movement.MerchantKey is not { } key || RuleTargetFor(draft, movement.AccountId) is not { } target)
         {
-            return;
+            return null;
         }
 
         var rule = await db.CategoryRules.FirstOrDefaultAsync(r => r.MerchantKey == key, ct);
         if (rule is null)
         {
             var created = CategoryRule.FromConfirmation(key, target, now);
-            if (created.IsSuccess)
+            if (created.IsFailure)
             {
-                db.CategoryRules.Add(created.Value);
+                return null;
             }
+
+            db.CategoryRules.Add(created.Value);
+            return created.Value;
         }
-        else
-        {
-            rule.Learn(target, now);
-        }
+
+        return rule.Learn(target, now).IsSuccess ? rule : null;
     }
 
     private static async Task<Result> DecideAsync(IFinanceDb db, Guid movementId, Func<BankMovement, Result> decide,

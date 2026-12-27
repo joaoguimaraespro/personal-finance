@@ -237,6 +237,28 @@ public sealed class InboxEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task An_edited_rule_changes_the_suggestion_of_items_already_waiting()
+    {
+        var (api, account) = await InboxWithAsync("Inbox rule edit api bank",
+            ("api-edit-1", 6m, "LOJA API EDITA"), ("api-edit-2", 7m, "LOJA API EDITA"));
+        var categories = (await api.GetAsync<JsonElement[]>("/api/categories"))
+            .Where(c => c.GetProperty("type").GetString() == "Expense").Select(c => c.GetProperty("id").GetGuid())
+            .Take(2).ToList();
+        var first = (await ItemsAsync(api, account))[0].GetProperty("id").GetGuid();
+        await ApiClient.EnsureAsync(
+            await api.PostAsync($"/api/inbox/{first}/confirm", new { categoryId = categories[0] }));
+        var ruleId = (await api.GetAsync<JsonElement[]>("/api/inbox/rules"))
+            .Single(r => r.GetProperty("merchantKey").GetString() == "LOJA API EDITA").GetProperty("id").GetGuid();
+
+        await ApiClient.EnsureAsync(
+            await api.PutAsync($"/api/inbox/rules/{ruleId}", new { type = "Expense", categoryId = categories[1] }));
+
+        var waiting = (await ItemsAsync(api, account)).Single();
+        waiting.GetProperty("suggestedCategoryId").GetGuid().ShouldBe(categories[1]);
+        waiting.GetProperty("suggestionSource").GetString().ShouldBe("Rule");
+    }
+
+    [Fact]
     public async Task Link_answers_409_when_the_transaction_is_already_linked()
     {
         var (api, account) = await InboxWithAsync("Inbox link api bank",

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Integrations.Application.Connections;
 using Integrations.Application.Contracts;
+using Investments.Application.NetWorth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -31,6 +32,7 @@ public sealed class BankSyncPipeline(
     ICredentialProtector credentials,
     IBankProviderFactory providers,
     BankAccountSync accounts,
+    NetWorthService netWorth,
     TimeProvider clock,
     ILogger<BankSyncPipeline> logger)
 {
@@ -100,9 +102,22 @@ public sealed class BankSyncPipeline(
         job.Finish(outcome, imported, linked, ignored, JsonSerializer.Serialize(errors.Take(MaxStoredErrors)),
             clock.GetUtcNow());
         await db.SaveChangesAsync(CancellationToken.None);
+        await RefreshNetWorthAsync(job.StartedAtUtc, ct);
         logger.LogInformation("Bank sync {Outcome}: {Imported} added, {Linked} linked, {Ignored} ignored",
             outcome, imported, linked, ignored);
         return new BankSyncResult(job.Id, outcome, imported, linked, ignored, errors);
+    }
+
+    private async Task RefreshNetWorthAsync(DateTimeOffset readSince, CancellationToken ct)
+    {
+        try
+        {
+            await netWorth.RefreshAfterReadingsAsync(readSince, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Recorded net worth was not refreshed after a bank sync");
+        }
     }
 
     public static IReadOnlyList<BankAccountLink> ToSync(IEnumerable<BankAccountLink> links) =>

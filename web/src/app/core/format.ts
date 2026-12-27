@@ -20,6 +20,11 @@ export class MoneyPipe implements PipeTransform {
   }
 }
 
+const WORD_JOINER = '\u2060';
+
+/** A formatted amount for use inside a sentence: the line never breaks between its sign and its figure. */
+export const unbroken = (amount: string): string => amount.replace(/^[+\-−]/, `$&${WORD_JOINER}`);
+
 @Pipe({ name: 'pct', pure: false })
 export class PercentPipe implements PipeTransform {
   private readonly prefs = inject(Prefs);

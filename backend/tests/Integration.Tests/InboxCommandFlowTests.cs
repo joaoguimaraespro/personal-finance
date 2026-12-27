@@ -111,6 +111,59 @@ public sealed class InboxCommandFlowTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Confirming_an_item_suggests_its_category_on_the_merchants_other_waiting_items()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox waiting bank");
+        var elsewhere = await AccountAsync(s.Db, "Inbox waiting other bank");
+        var category = await ExpenseCategoryAsync(s.Db);
+        var confirmed = await AddAsync(s, account, "waiting-1", 5m, "TALHO ESPERA");
+        var waiting = await AddAsync(s, elsewhere, "waiting-2", 6m, "TALHO ESPERA");
+        var ignored = await AddAsync(s, account, "waiting-3", 7m, "TALHO ESPERA");
+        var otherMerchant = await AddAsync(s, account, "waiting-4", 8m, "PEIXARIA ESPERA");
+        await InboxCommands.IgnoreAsync(s.Db, s.Clock, ignored.Id, CancellationToken.None);
+
+        await InboxCommands.ConfirmAsync(s.Db, s.Interest, s.Clock, confirmed.Id,
+            new ConfirmRequest(CategoryId: category.Id), CancellationToken.None);
+
+        var stored = await StoredAsync(s.Db, waiting.Id);
+        stored.State.ShouldBe(BankMovementState.New);
+        stored.SuggestedCategoryId.ShouldBe(category.Id);
+        stored.SuggestionSource.ShouldBe(SuggestionSource.Rule);
+        (await StoredAsync(s.Db, ignored.Id)).SuggestedCategoryId.ShouldBeNull();
+        (await StoredAsync(s.Db, otherMerchant.Id)).SuggestedCategoryId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Confirm_all_books_what_was_suggested_when_it_started()
+    {
+        using var s = await ScopeAsync();
+        var account = await AccountAsync(s.Db, "Inbox all snapshot bank");
+        var first = await ExpenseCategoryAsync(s.Db);
+        var second = await ExpenseCategoryAsync(s.Db, skip: 1);
+        var one = await AddAsync(s, account, "snapshot-1", 5m, "MERCEARIA TODOS", new DateOnly(2026, 9, 1));
+        var two = await AddAsync(s, account, "snapshot-2", 6m, "MERCEARIA TODOS", new DateOnly(2026, 9, 2));
+        var unseen = await AddAsync(s, account, "snapshot-3", 7m, "MERCEARIA TODOS", new DateOnly(2026, 9, 3));
+        one.Suggest(new InboxSuggestion(TransactionType.Expense, first.Id, null, SuggestionSource.Ai));
+        two.Suggest(new InboxSuggestion(TransactionType.Expense, second.Id, null, SuggestionSource.Ai));
+        await s.Db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await InboxCommands.ConfirmAllAsync(s.Db, s.Interest, s.Clock, CancellationToken.None,
+            [one.Id, two.Id, unseen.Id]);
+
+        result.ShouldBe(new ConfirmAllResult(2, 1));
+        var booked = await s.Db.Transactions.AsNoTracking().Where(t => t.AccountId == account)
+            .ToDictionaryAsync(t => t.OriginalAmount, t => t.CategoryId);
+        booked.ShouldBe(new Dictionary<decimal, Guid?> { [5m] = first.Id, [6m] = second.Id }, ignoreOrder: true);
+        var left = await StoredAsync(s.Db, unseen.Id);
+        left.State.ShouldBe(BankMovementState.New);
+        left.SuggestedCategoryId.ShouldBe(second.Id);
+    }
+
+    private static Task<BankMovement> StoredAsync(IFinanceDb db, Guid id) =>
+        db.BankMovements.AsNoTracking().SingleAsync(m => m.Id == id);
+
+    [Fact]
     public async Task Confirm_all_skips_flagged_and_unsuggested_items()
     {
         using var s = await ScopeAsync();
