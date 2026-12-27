@@ -259,7 +259,9 @@
   "stepBroker": "Liga uma corretora",
   "stepBrokerHint": "Opcional — Trading 212 ou Interactive Brokers, só leitura.",
   "done": "Feito",
-  "pendingCount": "{{count}} pendentes"
+  "waiting": "{{count}} à tua espera",
+  "waitingHint": "Movimentos bancários, recorrentes, juros e prestações por decidir.",
+  "openInbox": "Abrir a caixa de entrada"
  },
  "monthly": {
   "debtRepaid": "Dívida amortizada",
@@ -359,7 +361,11 @@
   "shareCustom": "Valores",
   "yourPart": "A tua parte: {{amount}}",
   "eachPart": "{{amount}} cada",
-  "sharedWith": "Partilhada com {{names}}"
+  "sharedWith": "Partilhada com {{names}}",
+  "shareName": "Outra pessoa",
+  "shareNamePlaceholder": "Escreve um nome",
+  "shareAdd": "Adicionar",
+  "shareOneOff": "Um nome novo fica só para esta despesa: sai das Partilhas quando te pagar."
  },
  "recurring": {
   "yearlyOn": "Primeira vez (depois, todos os anos neste dia)",
@@ -368,7 +374,6 @@
   "subtitle": "Os modelos propõem movimentos; nada é registado sem a tua confirmação.",
   "new": "Novo recorrente",
   "edit": "Editar recorrente",
-  "pendingTitle": "A aguardar confirmação",
   "confirm": "Confirmar",
   "skip": "Ignorar",
   "confirmed": "Registado",
@@ -1409,6 +1414,10 @@
  },
  "sharing": {
   "subtitle": "Despesas que divides com amigos ou colegas de casa: quem deve o quê, e desde quando.",
+  "oneOff": "Pontual",
+  "oneOffHint": "Sai desta lista quando ficar tudo pago.",
+  "keep": "Manter",
+  "kept": "{{name}} fica nas Partilhas",
   "addPerson": "Adicionar pessoa",
   "namePlaceholder": "ex.: Ana",
   "owedToYou": "Devem-te",
@@ -1513,7 +1522,14 @@
   "transferOutHint": "Dinheiro que saiu da {{broker}} para uma conta tua (o banco, a conta do cartão). Não mexe no que está investido."
  },
  "inbox": {
-  "subtitle": "Os movimentos lidos dos seus bancos esperam aqui. Nada conta nos relatórios, orçamentos ou saldos até os confirmar.",
+  "sections": {
+   "recurring": "Recorrentes por confirmar",
+   "upcoming": "A seguir",
+   "loans": "Prestações de empréstimos",
+   "bank": "Movimentos bancários"
+  },
+  "instalment": "Prestação {{number}}",
+  "subtitle": "Tudo o que espera pela sua decisão, num só lugar. Os movimentos bancários e os recorrentes só contam depois de os confirmar.",
   "confirmAll": "Confirmar todos os sugeridos",
   "tabs": {
    "New": "Por rever",

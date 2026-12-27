@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Finance.Application.Abstractions;
 using Finance.Domain;
 using Finance.Domain.Accounts;
@@ -111,6 +112,83 @@ public sealed class JsonArchiveBankTests(ApiFactory factory)
         archive.ShouldNotContain("PRIVATE KEY");
         archive.ShouldNotContain("privateKey", Case.Insensitive);
         archive.ShouldNotContain("\"protected", Case.Insensitive);
+    }
+
+    [Fact]
+    public async Task One_off_people_come_back_one_off_and_settled_ones_stay_archived()
+    {
+        var api = await factory.OwnerAsync();
+        await SeedOneOffAsync(api, "Pessoa Arquivo Em Aberto", paidBack: 6m);
+        await SeedOneOffAsync(api, "Pessoa Arquivo Saldada", paidBack: 10m);
+        await using var fresh = new ApiFactory();
+        await fresh.InitializeAsync();
+        var freshApi = await fresh.OwnerAsync();
+
+        await ApiClient.EnsureAsync(await UploadAsync(freshApi, await api.Http.GetByteArrayAsync("/api/exports/json")));
+
+        var listed = (await freshApi.GetJsonAsync("/api/sharing")).GetProperty("people").EnumerateArray().ToList();
+        var open = listed.Single(p => p.GetProperty("name").GetString() == "Pessoa Arquivo Em Aberto");
+        open.GetProperty("balance").GetDecimal().ShouldBe(4m);
+        open.GetProperty("isTemporary").GetBoolean().ShouldBeTrue();
+        listed.ShouldNotContain(p => p.GetProperty("name").GetString() == "Pessoa Arquivo Saldada");
+        var settled = await AccountAsync(fresh, "Pessoa Arquivo Saldada");
+        settled.IsTemporary.ShouldBeTrue();
+        settled.ArchivedAtUtc.ShouldNotBeNull();
+        settled.ArchivedAtUtc.ShouldBe((await AccountAsync(factory, "Pessoa Arquivo Saldada")).ArchivedAtUtc);
+    }
+
+    [Fact]
+    public async Task An_archive_from_before_one_off_people_restores_them_as_permanent()
+    {
+        var api = await factory.OwnerAsync();
+        await SeedOneOffAsync(api, "Pessoa Arquivo Antigo", paidBack: 6m);
+        await SeedOneOffAsync(api, "Pessoa Arquivo Antigo Saldada", paidBack: 10m);
+        var archive = JsonNode.Parse(await api.Http.GetByteArrayAsync("/api/exports/json"))!;
+        foreach (var account in archive["finance"]!["accounts"]!.AsArray())
+        {
+            account!.AsObject().Remove("isTemporary");
+            account.AsObject().Remove("archivedAtUtc");
+        }
+
+        await using var fresh = new ApiFactory();
+        await fresh.InitializeAsync();
+
+        await ApiClient.EnsureAsync(await UploadAsync(await fresh.OwnerAsync(),
+            Encoding.UTF8.GetBytes(archive.ToJsonString())));
+
+        var open = await AccountAsync(fresh, "Pessoa Arquivo Antigo");
+        open.IsTemporary.ShouldBeFalse();
+        open.ArchivedAtUtc.ShouldBeNull();
+        var settled = await AccountAsync(fresh, "Pessoa Arquivo Antigo Saldada");
+        settled.IsTemporary.ShouldBeFalse();
+        settled.ArchivedAtUtc.ShouldNotBeNull();
+    }
+
+    private static async Task SeedOneOffAsync(ApiClient api, string name, decimal paidBack)
+    {
+        var bank = await api.CreateAsync("/api/accounts",
+            new { name = $"{name} bank", kind = "Bank", currency = "EUR", openingBalance = 0m });
+        await api.CreateAsync("/api/transactions", new
+        {
+            type = "Expense",
+            occurredOn = "2061-05-05",
+            amount = 30m,
+            accountId = bank,
+            categoryId = SystemCatalog.CategoryId("subscriptions"),
+            description = "Jantar",
+            shares = new[] { new { newPersonName = name, amount = 10m } },
+        });
+        var person = (await api.GetAsync<JsonElement[]>("/api/accounts?includePeople=true"))
+            .Single(a => a.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
+        await ApiClient.EnsureAsync(await api.PostAsync($"/api/sharing/{person}/settle",
+            new { direction = "received", accountId = bank, amount = paidBack, on = "2061-05-06" }));
+    }
+
+    private static async Task<Account> AccountAsync(ApiFactory server, string name)
+    {
+        using var scope = server.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IFinanceDb>().Accounts.AsNoTracking()
+            .SingleAsync(a => a.Name == name);
     }
 
     private async Task SeedInboxAsync()

@@ -259,7 +259,9 @@
   "stepBroker": "Connect a broker",
   "stepBrokerHint": "Optional — read-only Trading 212 or Interactive Brokers.",
   "done": "Done",
-  "pendingCount": "{{count}} pending"
+  "waiting": "{{count}} waiting for you",
+  "waitingHint": "Bank movements, recurring entries, interest and loan instalments to decide.",
+  "openInbox": "Open the inbox"
  },
  "monthly": {
   "debtRepaid": "Debt repaid",
@@ -359,7 +361,11 @@
   "shareCustom": "Amounts",
   "yourPart": "Your part: {{amount}}",
   "eachPart": "{{amount}} each",
-  "sharedWith": "Shared with {{names}}"
+  "sharedWith": "Shared with {{names}}",
+  "shareName": "Someone else",
+  "shareNamePlaceholder": "Type a name",
+  "shareAdd": "Add",
+  "shareOneOff": "A new name is added just for this: they leave Sharing once they have paid you back."
  },
  "recurring": {
   "yearlyOn": "First time (then every year on this day)",
@@ -368,7 +374,6 @@
   "subtitle": "Templates propose transactions; nothing is recorded until you confirm it.",
   "new": "New recurring",
   "edit": "Edit recurring",
-  "pendingTitle": "Waiting for confirmation",
   "confirm": "Confirm",
   "skip": "Skip",
   "confirmed": "Recorded",
@@ -1409,6 +1414,10 @@
  },
  "sharing": {
   "subtitle": "Costs you share with friends or flatmates: who owes what, and since when.",
+  "oneOff": "One-off",
+  "oneOffHint": "Leaves this list once settled.",
+  "keep": "Keep",
+  "kept": "{{name}} stays in Sharing",
   "addPerson": "Add person",
   "namePlaceholder": "e.g. Ana",
   "owedToYou": "Owed to you",
@@ -1513,7 +1522,14 @@
   "transferOutHint": "Money that left {{broker}} for an account of yours (the bank, the card's account). What is invested does not change."
  },
  "inbox": {
-  "subtitle": "Movements read from your banks wait here. Nothing counts in reports, budgets or balances until you confirm it.",
+  "sections": {
+   "recurring": "Recurring to confirm",
+   "upcoming": "Coming up",
+   "loans": "Loan instalments",
+   "bank": "Bank movements"
+  },
+  "instalment": "Instalment {{number}}",
+  "subtitle": "Everything waiting for your decision, in one place. Bank movements and recurring entries only count once you confirm them.",
   "confirmAll": "Confirm all suggested",
   "tabs": {
    "New": "To review",

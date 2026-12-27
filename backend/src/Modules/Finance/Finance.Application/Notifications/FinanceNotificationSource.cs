@@ -15,7 +15,7 @@ namespace Finance.Application.Notifications;
 /// </summary>
 public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSource
 {
-    /// <summary>Enough for any real backlog; the recurring page lists everything.</summary>
+    /// <summary>Cap for the kinds the inbox badge does not count; those it counts are always complete.</summary>
     public const int MaxPerKind = 50;
 
     public async Task<IReadOnlyList<NotificationItem>> GetAsync(DateOnly today, CancellationToken ct)
@@ -126,7 +126,6 @@ public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSour
                 where e.Status == ExpectedStatus.Pending && e.DueOn <= today
                 orderby e.DueOn, r.Name
                 select new { e.Id, r.Name, r.Type, e.DueOn, e.Amount, e.Currency })
-            .Take(MaxPerKind)
             .ToListAsync(ct);
 
         return due.Select(e => new NotificationItem(
@@ -154,7 +153,6 @@ public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSour
                       (m.Year < current.Year || (m.Year == current.Year && m.Month < current.Month))
                 orderby m.Year, m.Month, a.Name
                 select new { m.Id, m.Year, m.Month, m.EstimatedAmount, AccountId = a.Id, a.Name, a.Currency })
-            .Take(MaxPerKind)
             .ToListAsync(ct);
 
         return months.Select(m =>

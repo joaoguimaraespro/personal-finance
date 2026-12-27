@@ -108,6 +108,12 @@ public sealed class TransactionRequestValidator : AbstractValidator<TransactionR
         RuleFor(x => x.Description).MaximumLength(200);
         RuleFor(x => x.Notes).MaximumLength(2000);
         RuleFor(x => x.FxRate).GreaterThan(0).When(x => x.FxRate is not null);
+        RuleForEach(x => x.Shares).ChildRules(share =>
+        {
+            share.RuleFor(s => s.PersonId).Must((s, _) => s.NamesOnePerson)
+                .WithMessage("Give each share either a person or a new name.");
+            share.RuleFor(s => s.NewPersonName).MaximumLength(80);
+        });
         When(x => x.Splits is { Count: > 0 }, () =>
         {
             RuleFor(x => x.Splits!.Count).InclusiveBetween(SplitRules.MinLines, SplitRules.MaxLines)

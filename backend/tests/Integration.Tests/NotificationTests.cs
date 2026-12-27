@@ -122,6 +122,68 @@ public sealed class NotificationTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_long_recurring_backlog_is_listed_and_notified_in_full()
+    {
+        const int DaysBehind = 210;
+        var api = await factory.OwnerAsync();
+        var card = await api.CreateAsync("/api/accounts",
+            new { name = "Backlog card", kind = "CreditCard", currency = "EUR", openingBalance = 0 });
+        var daily = await api.CreateAsync("/api/recurring", new
+        {
+            name = "Backlog daily", type = "Expense", amount = 1m, accountId = card, frequency = "Daily",
+            startOn = Iso(Today.AddDays(-DaysBehind)), categoryId = SystemCatalog.CategoryId("subscriptions"),
+        });
+
+        try
+        {
+            var due = (await api.GetAsync<JsonElement[]>("/api/expected"))
+                .Where(e => string.CompareOrdinal(e.GetProperty("dueOn").GetString(), Iso(Today)) <= 0).ToList();
+            var notified = (await ItemsAsync(api))
+                .Where(i => i.GetProperty("kind").GetString() == "RecurringDue").ToList();
+
+            due.Count(e => e.GetProperty("recurringTransactionId").GetGuid() == daily).ShouldBe(DaysBehind + 1);
+            notified.Select(i => i.GetProperty("targetId").GetGuid())
+                .ShouldBe(due.Select(e => e.GetProperty("id").GetGuid()), ignoreOrder: true);
+        }
+        finally
+        {
+            (await api.Http.DeleteAsync($"/api/recurring/{daily}")).EnsureSuccessStatusCode();
+            (await api.Http.DeleteAsync($"/api/accounts/{card}")).EnsureSuccessStatusCode();
+        }
+    }
+
+    [Fact]
+    public async Task A_long_interest_backlog_is_listed_and_notified_in_full()
+    {
+        const int MonthsBehind = 60;
+        var api = await factory.OwnerAsync();
+        var start = new DateOnly(Today.Year, Today.Month, 1).AddMonths(-MonthsBehind);
+        var savings = await api.CreateAsync("/api/accounts", new
+        {
+            name = "Backlog Savings", kind = "Savings", currency = "EUR", openingBalance = 20_000m,
+            openingBalanceOn = Iso(start), interestPayout = "Monthly",
+        });
+
+        try
+        {
+            await api.CreateAsync($"/api/accounts/{savings}/interest-rates",
+                new { annualRatePercent = 3m, effectiveFrom = Iso(start) });
+
+            var pending = await api.GetAsync<JsonElement[]>("/api/interest/pending");
+            var notified = (await ItemsAsync(api))
+                .Where(i => i.GetProperty("kind").GetString() == "InterestToReconcile").ToList();
+
+            pending.Count(m => m.GetProperty("accountId").GetGuid() == savings).ShouldBe(MonthsBehind);
+            notified.Select(i => i.GetProperty("targetId").GetGuid())
+                .ShouldBe(pending.Select(m => m.GetProperty("id").GetGuid()), ignoreOrder: true);
+        }
+        finally
+        {
+            (await api.Http.DeleteAsync($"/api/accounts/{savings}")).EnsureSuccessStatusCode();
+        }
+    }
+
+    [Fact]
     public async Task Category_limits_warn_near_and_over_this_month_and_stop_once_the_budget_allows_it()
     {
         var api = await factory.OwnerAsync();
