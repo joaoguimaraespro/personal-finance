@@ -29,14 +29,17 @@ public static class AccountBalances
     }
 
     /// <summary>
-    /// What the owner's records add up to, whatever the bank says: opening balance + inflows − outflows, in the
-    /// account's currency.
+    /// What the owner's records add up to at the end of each account's day in <paramref name="until"/>, whatever the
+    /// bank says: opening balance + inflows − outflows, in the account's currency. Estimated interest is not a record.
     /// </summary>
     public static async Task<Dictionary<Guid, decimal>> LedgerAsync(IFinanceDb db, IReadOnlyCollection<Account> accounts,
-        DateOnly? asOf, CancellationToken ct)
+        IReadOnlyDictionary<Guid, DateOnly> until, CancellationToken ct)
     {
-        var sums = await SumsAsync(db, asOf, ct);
-        return accounts.ToDictionary(a => a.Id, a => a.OpeningBalance + Net(a, sums));
+        var last = until.Values.Max();
+        var sums = await SumsAsync(db.Transactions.AsNoTracking()
+            .Where(t => t.OccurredOn <= last && t.Source != DataSource.InterestEstimate), ct);
+        return accounts.ToDictionary(a => a.Id,
+            a => a.OpeningBalance + Net(a, sums.Where(s => s.OccurredOn <= until[a.Id])));
     }
 
     /// <summary>Balances at the end of each of <paramref name="days"/>, with one read of the ledger for all of them.</summary>
@@ -112,7 +115,11 @@ public static class AccountBalances
             query = query.Where(t => t.OccurredOn <= last);
         }
 
-        return query
+        return SumsAsync(query, ct);
+    }
+
+    private static Task<List<LedgerSum>> SumsAsync(IQueryable<Transaction> query, CancellationToken ct) =>
+        query
             .GroupBy(t => new
             {
                 t.AccountId,
@@ -127,7 +134,6 @@ public static class AccountBalances
                 g.Key.FromOutside, g.Key.OccurredOn, g.Sum(t => t.BaseAmount), g.Sum(t => t.OriginalAmount),
                 g.Key.RaisesBalance))
             .ToListAsync(ct);
-    }
 
     private static Task<List<BankBalanceReading>> ReadingsAsync(IFinanceDb db, IReadOnlyCollection<Account> accounts,
         DateOnly until, CancellationToken ct)

@@ -27,7 +27,9 @@ public sealed record AccountDto(
     bool Archived,
     AccountInterestDto? Interest = null,
     Guid? AllocationBucketId = null,
-    bool RestrictedUse = false);
+    bool RestrictedUse = false,
+    DateOnly? BankBalanceOn = null,
+    decimal? RecordsDifference = null);
 
 /// <summary>Which allocation bucket a broker account's synced deposits count towards (null: none).</summary>
 public sealed record SetAllocationBucketRequest(Guid? BucketId);
@@ -112,9 +114,11 @@ public static class AccountEndpoints
                 .OrderBy(a => a.Kind).ThenBy(a => a.Name)
                 .ToListAsync(ct);
             var balances = await AccountBalances.ComputeAsync(db, accounts, null, ct);
-            var interest = await InterestSummariesAsync(db, accounts,
-                DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), ct);
-            return Results.Ok(accounts.Select(a => ToDto(a, balances[a.Id], interest.GetValueOrDefault(a.Id))));
+            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var interest = await InterestSummariesAsync(db, accounts, today, ct);
+            var bank = await BankReconciliation.ComputeAsync(db, accounts, today, ct);
+            return Results.Ok(accounts.Select(a => ToDto(a, balances[a.Id], interest.GetValueOrDefault(a.Id),
+                bank.GetValueOrDefault(a.Id))));
         });
 
         group.MapPost("/", async (CreateAccountRequest req, IFinanceDb db, TimeProvider clock, CancellationToken ct) =>
@@ -198,6 +202,12 @@ public static class AccountEndpoints
             return Results.NoContent();
         });
 
+        group.MapPost("/{id:guid}/adjust-to-bank", async (Guid id, IFinanceDb db, TimeProvider clock,
+                InterestAccrualService interest, CancellationToken ct) =>
+            (await BankReconciliation.AdjustAsync(db, interest, id,
+                DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), ct))
+            .ToHttp(t => Results.Created($"/api/transactions/{t.Id}", new { t.Id })));
+
         // Deleting for good (archiving keeps the history): what it takes with it first, then the deletion.
         group.MapGet("/{id:guid}/deletion", async (Guid id, IFinanceDb db, CancellationToken ct) =>
             (await AccountDeletion.PreviewAsync(db, id, ct)).ToHttp(Results.Ok));
@@ -244,11 +254,12 @@ public static class AccountEndpoints
         _ => "••••" + identifier[^4..],
     };
 
-    private static AccountDto ToDto(Account a, decimal balance, AccountInterestDto? interest = null) => new(a.Id,
+    private static AccountDto ToDto(Account a, decimal balance, AccountInterestDto? interest = null,
+        BankDifference? bank = null) => new(a.Id,
         a.Name, a.Kind, a.Currency, a.Institution, Mask(a.Identifier), a.OpeningBalance, a.OpeningBalanceOn, balance,
         a.IsManual, a.IsLiability, a.ArchivedAtUtc is not null,
         interest ?? (a.SupportsInterest ? new AccountInterestDto(null, null, null, a.InterestPayout, 0, 0, 0) : null),
-        a.AllocationBucketId, a.RestrictedUse);
+        a.AllocationBucketId, a.RestrictedUse, bank?.On, bank is { Amount: not 0 } ? bank.Amount : null);
 
     /// <summary>Current rate and this year's interest (real + estimated) for every account that can earn interest.</summary>
     public static async Task<Dictionary<Guid, AccountInterestDto>> InterestSummariesAsync(IFinanceDb db,
