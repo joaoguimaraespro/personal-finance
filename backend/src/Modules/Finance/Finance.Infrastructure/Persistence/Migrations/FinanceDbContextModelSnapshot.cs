@@ -1298,6 +1298,10 @@ namespace Finance.Infrastructure.Persistence.Migrations
                         .HasColumnName("original_currency")
                         .IsFixedLength();
 
+                    b.Property<bool>("RaisesBalance")
+                        .HasColumnType("boolean")
+                        .HasColumnName("raises_balance");
+
                     b.Property<Guid?>("SharedFromId")
                         .HasColumnType("uuid")
                         .HasColumnName("shared_from_id");

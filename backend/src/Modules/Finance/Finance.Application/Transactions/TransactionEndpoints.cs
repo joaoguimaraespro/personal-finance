@@ -47,7 +47,8 @@ public sealed record TransactionDto(
     // A shared expense: each person's part (ADR-0011).
     IReadOnlyList<ShareDto>? Shares = null,
     // A share: the expense it is part of.
-    Guid? SharedFromId = null);
+    Guid? SharedFromId = null,
+    bool RaisesBalance = false);
 
 /// <summary>A category line of a split transaction. Amount is in the transaction's currency.</summary>
 public sealed record SplitDto(Guid CategoryId, string CategoryKey, string CategoryName, decimal Amount,
@@ -339,6 +340,7 @@ public static class TransactionEndpoints
             t.GoalId, t.Description, t.Notes, t.Source,
             t.Source != DataSource.Trading212 && t.Source != DataSource.InteractiveBrokers &&
             t.Source != DataSource.InterestEstimate && t.SharedFromId == null &&
+            t.Type != TransactionType.BalanceAdjustment &&
             !(t.Type == TransactionType.Transfer && t.CounterAccountId == null),
             t.CreatedAtUtc, t.UpdatedAtUtc, TransactionTypes.FlowOf(t.Type),
             t.AssetKind == null || t.AssetSymbol == null
@@ -355,5 +357,5 @@ public static class TransactionEndpoints
                 where s.SharedFromId == t.Id
                 orderby p.Name
                 select new ShareDto(s.Id, p.Id, p.Name, s.OriginalAmount)).ToList(),
-            t.SharedFromId);
+            t.SharedFromId, t.RaisesBalance);
 }

@@ -9,7 +9,7 @@ namespace Finance.Application.Accounts;
 
 /// <summary>One day's movements of one kind between the same accounts, in EUR and in their own currency.</summary>
 public sealed record LedgerSum(Guid AccountId, Guid? CounterAccountId, TransactionType Type, bool IsRefund,
-    bool FromOutside, DateOnly OccurredOn, decimal Base, decimal Original);
+    bool FromOutside, DateOnly OccurredOn, decimal Base, decimal Original, bool RaisesBalance = false);
 
 public static class AccountBalances
 {
@@ -56,9 +56,10 @@ public static class AccountBalances
         IReadOnlyCollection<BankBalanceReading> readings, Loan? loan) =>
         Shown(account, day, sums.Where(s => s.OccurredOn <= day), Latest(account, day, readings), loan);
 
-    public static bool IsInflow(TransactionType type, bool isRefund, bool fromOutside = false) =>
+    public static bool IsInflow(TransactionType type, bool isRefund, bool fromOutside = false,
+        bool raisesBalance = false) =>
         type is TransactionType.Income or TransactionType.InvestmentSale || type == TransactionType.Expense && isRefund ||
-        type == TransactionType.Transfer && fromOutside;
+        type == TransactionType.Transfer && fromOutside || type == TransactionType.BalanceAdjustment && raisesBalance;
 
     /// <summary>
     /// Savings without a destination account set money aside in a bucket while it stays in the source account: it
@@ -92,7 +93,7 @@ public static class AccountBalances
             var amount = account.Currency == Currency.Base ? s.Base : s.Original;
             if (s.AccountId == account.Id)
             {
-                net += IsInflow(s.Type, s.IsRefund, s.FromOutside) ? amount : -amount;
+                net += IsInflow(s.Type, s.IsRefund, s.FromOutside, s.RaisesBalance) ? amount : -amount;
             }
             else if (s.CounterAccountId == account.Id)
             {
@@ -112,9 +113,19 @@ public static class AccountBalances
         }
 
         return query
-            .GroupBy(t => new { t.AccountId, t.CounterAccountId, t.Type, t.OccurredOn, t.IsRefund, t.FromOutside })
+            .GroupBy(t => new
+            {
+                t.AccountId,
+                t.CounterAccountId,
+                t.Type,
+                t.OccurredOn,
+                t.IsRefund,
+                t.FromOutside,
+                t.RaisesBalance,
+            })
             .Select(g => new LedgerSum(g.Key.AccountId, g.Key.CounterAccountId, g.Key.Type, g.Key.IsRefund,
-                g.Key.FromOutside, g.Key.OccurredOn, g.Sum(t => t.BaseAmount), g.Sum(t => t.OriginalAmount)))
+                g.Key.FromOutside, g.Key.OccurredOn, g.Sum(t => t.BaseAmount), g.Sum(t => t.OriginalAmount),
+                g.Key.RaisesBalance))
             .ToListAsync(ct);
     }
 

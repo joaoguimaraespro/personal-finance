@@ -58,7 +58,7 @@ public static class DuplicateFinder
     public static MovementDirection? DirectionOn(Guid accountId, Guid transactionAccountId, Guid? counterAccountId,
         TransactionType type, bool isRefund, bool fromOutside)
     {
-        if (AccountBalances.IsEarmark(type, counterAccountId))
+        if (type == TransactionType.BalanceAdjustment || AccountBalances.IsEarmark(type, counterAccountId))
         {
             return null;
         }

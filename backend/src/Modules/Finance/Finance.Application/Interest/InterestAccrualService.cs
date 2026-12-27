@@ -93,6 +93,7 @@ public sealed class InterestAccrualService(IFinanceDb db, TimeProvider clock, IL
             .Select(t => new
             {
                 t.OccurredOn, t.Type, t.AccountId, t.CounterAccountId, t.BaseAmount, t.OriginalAmount, t.IsRefund,
+                t.RaisesBalance,
                 // A split income with an interest line is real interest too.
                 IsInterest = t.CategoryId == InterestCategoryId || t.Splits.Any(s => s.CategoryId == InterestCategoryId),
             })
@@ -103,7 +104,7 @@ public sealed class InterestAccrualService(IFinanceDb db, TimeProvider clock, IL
         foreach (var r in rows.Where(r => !AccountBalances.IsEarmark(r.Type, r.CounterAccountId)))
         {
             var amount = useBase ? r.BaseAmount : r.OriginalAmount;
-            var signed = Signed(r.Type, r.AccountId == accountId, amount, r.IsRefund);
+            var signed = Signed(r.Type, r.AccountId == accountId, amount, r.IsRefund, r.RaisesBalance);
             flows[r.OccurredOn] = flows.GetValueOrDefault(r.OccurredOn) + signed;
         }
 
@@ -204,9 +205,10 @@ public sealed class InterestAccrualService(IFinanceDb db, TimeProvider clock, IL
             .FirstOrDefaultAsync(ct);
 
     /// <summary>Same direction rules as <c>AccountBalances</c>.</summary>
-    private static decimal Signed(TransactionType type, bool isAccount, decimal amount, bool isRefund = false)
+    private static decimal Signed(TransactionType type, bool isAccount, decimal amount, bool isRefund = false,
+        bool raisesBalance = false)
     {
-        var inflow = AccountBalances.IsInflow(type, isRefund);
+        var inflow = AccountBalances.IsInflow(type, isRefund, raisesBalance: raisesBalance);
         if (isAccount)
         {
             return inflow ? amount : -amount;

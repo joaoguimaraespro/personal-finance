@@ -67,7 +67,7 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                     t.Id, t.Type, t.OccurredOn, t.OccurredAtUtc, t.TimeZone, t.AccountId, t.CounterAccountId, t.CategoryId,
                     t.Nature, t.BucketId, t.GoalId, t.OriginalAmount, t.OriginalCurrency, t.FxRate, t.BaseAmount, t.IsRefund,
                     t.BaseCurrency, t.Description, t.Notes, t.Source, t.ExternalId, t.CreatedAtUtc, t.UpdatedAtUtc,
-                    t.FromOutside,
+                    t.FromOutside, t.RaisesBalance,
                     t.AssetKind, t.AssetSymbol, t.AssetName, t.AssetIsin, t.AssetQuantity, t.AssetUnitPrice,
                     t.AssetPriceSource,
                     // A person's share of a shared expense: the expense it belongs to (ADR-0011).
@@ -292,6 +292,22 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                     IsInterestEstimate(t) || Mapped(t, "accountId", map) is not { } accountId)
                 {
                     skipped++;
+                    continue;
+                }
+
+                if (Str(t, "type") == nameof(TransactionType.BalanceAdjustment))
+                {
+                    var adjusted = BalanceAdjustment(t, accountId, $"json:{originalId}");
+                    if (adjusted.IsSuccess)
+                    {
+                        finance.Transactions.Add(adjusted.Value);
+                        transactions++;
+                    }
+                    else
+                    {
+                        skipped++;
+                    }
+
                     continue;
                 }
 
@@ -568,6 +584,17 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static Result<Transaction> BalanceAdjustment(JsonElement t, Guid accountId, string externalId)
+    {
+        var amount = Dec(t, "originalAmount") ?? 0;
+        var raises = t.TryGetProperty("raisesBalance", out var direction) && direction.ValueKind == JsonValueKind.True;
+        return Transaction.CreateBalanceAdjustment(
+            new BalanceAdjustmentDraft(accountId,
+                DateOnly.Parse(Str(t, "occurredOn")!, System.Globalization.CultureInfo.InvariantCulture),
+                raises ? amount : -amount, Str(t, "originalCurrency") ?? Currency.Base, Dec(t, "fxRate")),
+            DataSource.Json, externalId);
+    }
 
     private static bool IsInterestEstimate(JsonElement t) =>
         t.TryGetProperty("source", out var v) && v.ValueKind switch

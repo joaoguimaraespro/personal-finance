@@ -29,7 +29,8 @@ public sealed class LedgerAggregates(IFinanceDb db, IBrokerDeposits? brokerDepos
             AccountKind.Other];
         var opened = await db.Accounts.AsNoTracking().Where(a => everyday.Contains(a.Kind))
             .Select(a => (DateOnly?)a.OpeningBalanceOn).MinAsync(ct);
-        var first = await db.Transactions.AsNoTracking().Select(t => (DateOnly?)t.OccurredOn).MinAsync(ct);
+        var first = await db.Transactions.AsNoTracking().Where(t => t.Type != TransactionType.BalanceAdjustment)
+            .Select(t => (DateOnly?)t.OccurredOn).MinAsync(ct);
         return opened is null ? first : first is null || opened < first ? opened : first;
     }
 
@@ -38,7 +39,8 @@ public sealed class LedgerAggregates(IFinanceDb db, IBrokerDeposits? brokerDepos
         var start = from.FirstDay;
         var end = to.LastDay;
         var inRange = db.Transactions.AsNoTracking()
-            .Where(t => t.OccurredOn >= start && t.OccurredOn <= end && t.Type != TransactionType.Transfer);
+            .Where(t => t.OccurredOn >= start && t.OccurredOn <= end && t.Type != TransactionType.Transfer &&
+                        t.Type != TransactionType.BalanceAdjustment);
 
         // Transactions with a single category are grouped as they are.
         var whole = await inRange.Where(t => !t.Splits.Any())

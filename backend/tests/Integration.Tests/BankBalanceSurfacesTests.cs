@@ -28,17 +28,28 @@ public sealed class BankBalanceSurfacesTests(ApiFactory factory)
         var api = await factory.OwnerAsync();
         var account = await api.CreateAsync("/api/accounts", new
         {
-            name = "Surfaces bank", kind = "Bank", currency = "EUR", openingBalance = Opening,
+            name = "Surfaces bank",
+            kind = "Bank",
+            currency = "EUR",
+            openingBalance = Opening,
             openingBalanceOn = LastMonthEnd.AddDays(-5).ToString("yyyy-MM-dd"),
         });
         await api.CreateAsync("/api/goals", new
         {
-            name = "Surfaces goal", targetAmount = 2460m, startingAmount = 0m, accountId = account,
+            name = "Surfaces goal",
+            targetAmount = 2460m,
+            startingAmount = 0m,
+            accountId = account,
         });
         await api.CreateAsync("/api/transactions", new
         {
-            type = "Expense", occurredOn = Today.ToString("yyyy-MM-dd"), amount = SpentToday, currency = "EUR",
-            accountId = account, categoryId = SystemCatalog.CategoryId("groceries"), description = "After the reading",
+            type = "Expense",
+            occurredOn = Today.ToString("yyyy-MM-dd"),
+            amount = SpentToday,
+            currency = "EUR",
+            accountId = account,
+            categoryId = SystemCatalog.CategoryId("groceries"),
+            description = "After the reading",
         });
         var token = await TokenAsync(api);
         var before = await SurfacesAsync(api, token, account);
