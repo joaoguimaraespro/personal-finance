@@ -20,6 +20,12 @@ interface LedgerPage {
   items: { source: string; categoryKey: string | null }[];
 }
 
+interface InboxItem {
+  description: string;
+  suggestionSource: string;
+  isFlagged: boolean;
+}
+
 interface Connection {
   displayName: string;
   lastSync: string | null;
@@ -266,9 +272,19 @@ test('bank movements wait in the inbox until the owner decides, and never count 
 
   await test.step('confirm all takes the learned items, and the ambiguous match is linked by hand', async () => {
     await page.getByRole('tab', { name: 'To review' }).click();
-    const waiting = await inboxTotal();
+    const items = await get<InboxItem[]>(page.request, '/api/inbox?state=New');
+    const learned = items.filter((i) => i.suggestionSource === 'Rule' && !i.isFlagged);
+    const merchants = items.filter(
+      (i) => !i.isFlagged && [GROCERIES, COFFEE].includes(i.description),
+    );
+    expect(merchants.length).toBeGreaterThan(2);
+    expect(merchants.every((i) => i.suggestionSource === 'Rule')).toBe(true);
     await page.getByRole('button', { name: 'Confirm all suggested' }).click();
-    await expect(page.getByText(`2 confirmed, ${waiting - 2} left to review`)).toBeVisible();
+    await expect(
+      page.getByText(
+        `${learned.length} confirmed, ${items.length - learned.length} left to review`,
+      ),
+    ).toBeVisible();
     const flagged = page.locator('li[data-item]:has([data-candidate])');
     await expect(flagged).toHaveCount(1);
     await expect(flagged).toContainText('Likely already registered');
