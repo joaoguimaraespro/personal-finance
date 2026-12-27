@@ -1,11 +1,18 @@
 export type TransactionType =
-  'Expense' | 'Income' | 'Transfer' | 'Savings' | 'InvestmentContribution' | 'InvestmentSale';
+  | 'Expense'
+  | 'Income'
+  | 'Transfer'
+  | 'Savings'
+  | 'InvestmentContribution'
+  | 'InvestmentSale'
+  | 'BalanceAdjustment';
 /** Day-to-day money vs investing vs moving money between own accounts — reported separately. */
 export type TransactionFlow = 'Everyday' | 'Investment' | 'Movement';
 export type InvestmentAssetKind = 'Stock' | 'Etf' | 'Crypto' | 'Fund' | 'Bond' | 'Other';
 export type AssetPriceSource = 'Manual' | 'Trading212' | 'InteractiveBrokers' | 'Portfolio';
 export type InstrumentProvider = 'Trading212' | 'InteractiveBrokers' | 'Portfolio';
 
+/** The types an entry can be given by hand: balance adjustments are booked from an account's difference. */
 export const FLOW_TYPES: Record<TransactionFlow, TransactionType[]> = {
   Everyday: ['Expense', 'Income'],
   Investment: ['InvestmentContribution', 'InvestmentSale'],
@@ -109,6 +116,10 @@ export interface Account {
   restrictedUse?: boolean;
   /** Broker accounts: the allocation bucket their synced deposits count towards. */
   allocationBucketId?: string | null;
+  /** Linked bank accounts: the day of the bank balance shown; absent until the bank reported one. */
+  bankBalanceOn?: string | null;
+  /** How much more the bank had that day than the records (negative: less); absent when they agree. */
+  recordsDifference?: number | null;
 }
 
 /** Interest picture of a savings/bank account; all amounts are server-calculated. */
@@ -209,6 +220,8 @@ export interface Transaction {
   shares?: TransactionShare[];
   /** A person's share: the expense it is part of. */
   sharedFromId?: string | null;
+  /** A balance adjustment that raises the account's balance; otherwise it lowers it. */
+  raisesBalance?: boolean;
 }
 
 export interface TransactionShare {

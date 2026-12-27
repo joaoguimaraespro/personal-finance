@@ -94,7 +94,7 @@ export const canBeRestricted = (kind: AccountKind) =>
     ModalComponent,
     InterestPendingComponent,
   ],
-  providers: [APP_ICONS],
+  providers: [APP_ICONS, MoneyPipe, DayPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header [icon]="icons.accounts" [title]="'nav.accounts' | translate">
@@ -267,6 +267,34 @@ export const canBeRestricted = (kind: AccountKind) =>
                 }
                 {{ a.balance | money: a.currency }}
               </p>
+              @if (a.bankBalanceOn) {
+                <p class="text-muted-foreground mt-1 text-xs" data-testid="bank-balance-on">
+                  {{ 'accounts.bankBalanceOn' | translate: { date: (a.bankBalanceOn | day) } }}
+                </p>
+                @if (a.recordsDifference) {
+                  <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <p class="num text-xs" data-testid="records-difference">
+                      {{
+                        'accounts.recordsDifference'
+                          | translate: { amount: (a.recordsDifference | money: a.currency : true) }
+                      }}
+                    </p>
+                    @if (!a.archived) {
+                      <button
+                        hlmBtn
+                        variant="outline"
+                        size="sm"
+                        data-testid="adjust-to-bank"
+                        [attr.aria-label]="('accounts.adjust' | translate) + ' · ' + a.name"
+                        [disabled]="adjusting() === a.id"
+                        (click)="adjustToBank(a)"
+                      >
+                        <ng-icon name="lucideScale" />{{ 'accounts.adjust' | translate }}
+                      </button>
+                    }
+                  </div>
+                }
+              }
               @if (a.kind === 'Loan') {
                 <!-- Loans: where the credit stands, from its plan; the terms live on the loan page. -->
                 @if (loanFor(a.id); as l) {
@@ -630,6 +658,8 @@ export class AccountsComponent {
   private readonly confirm = inject(Confirm);
   private readonly events = inject(DataEvents);
   private readonly toasts = inject(Toasts);
+  private readonly money = inject(MoneyPipe);
+  private readonly day = inject(DayPipe);
   private readonly i18n = inject(TranslateService);
   private readonly prefs = inject(Prefs);
   protected readonly kinds: AccountKind[] = [
@@ -919,6 +949,30 @@ export class AccountsComponent {
       this.events.bump(); // monthly figures and the notification centre follow
     } catch (err) {
       this.toasts.error(err);
+    }
+  }
+
+  protected readonly adjusting = signal<string | null>(null);
+
+  protected async adjustToBank(a: Account): Promise<void> {
+    const ok = await this.confirm.ask(
+      this.i18n.instant('accounts.adjustAsk', {
+        name: a.name,
+        amount: this.money.transform(a.recordsDifference, a.currency, true),
+        date: this.day.transform(a.bankBalanceOn),
+      }),
+      { confirmLabel: this.i18n.instant('accounts.adjust') },
+    );
+    if (!ok) return;
+    this.adjusting.set(a.id);
+    try {
+      await firstValueFrom(this.api.adjustToBank(a.id));
+      this.toasts.show(this.i18n.instant('accounts.adjusted'));
+    } catch (err) {
+      this.toasts.error(err);
+    } finally {
+      this.adjusting.set(null);
+      this.events.bump();
     }
   }
 

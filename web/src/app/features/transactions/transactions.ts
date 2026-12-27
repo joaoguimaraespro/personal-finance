@@ -40,6 +40,7 @@ const TYPE_TONE: Record<TransactionType, string> = {
   Savings: 'text-cyan-600 dark:text-cyan-400',
   InvestmentContribution: 'text-violet-600 dark:text-violet-400',
   InvestmentSale: 'text-violet-600 dark:text-violet-400',
+  BalanceAdjustment: 'text-muted-foreground',
 };
 
 /** Badge colour when the row has no category colour (transfers, investments, savings). */
@@ -50,6 +51,7 @@ const TYPE_COLOR: Record<TransactionType, string> = {
   Savings: '#0891b2',
   InvestmentContribution: '#7c3aed',
   InvestmentSale: '#7c3aed',
+  BalanceAdjustment: '#71717a',
 };
 
 const SIGN: Partial<Record<TransactionType, string>> = {
@@ -419,6 +421,8 @@ const SIGN: Partial<Record<TransactionType, string>> = {
         >
           <ng-icon name="lucidePencil" />
         </button>
+      }
+      @if (t.editable || t.type === 'BalanceAdjustment') {
         <button
           hlmBtn
           variant="ghost"
@@ -600,7 +604,7 @@ export class TransactionsComponent {
       }
       g.items.push(t);
       const share = t.categoryAmount != null && t.amount ? t.categoryAmount / t.amount : 1;
-      const sign = this.signOf(t);
+      const sign = t.type === 'BalanceAdjustment' ? '' : this.signOf(t);
       const direction = sign === '+' ? 1 : sign === '−' ? -1 : 0;
       g.total = Math.round((g.total + direction * t.baseAmount * share) * 100) / 100;
     }
@@ -650,7 +654,10 @@ export class TransactionsComponent {
     (Math.round(t.amount * 100) -
       (t.shares ?? []).reduce((s, x) => s + Math.round(x.amount * 100), 0)) /
     100;
-  protected signOf = (t: Transaction) => (t.isRefund ? '+' : this.sign(t.type));
+  protected signOf = (t: Transaction): string => {
+    if (t.type === 'BalanceAdjustment') return t.raisesBalance ? '+' : '−';
+    return t.isRefund ? '+' : this.sign(t.type);
+  };
   protected toneOf = (t: Transaction) => (t.isRefund ? TYPE_TONE['Income'] : this.tone(t.type));
 
   /** Descriptions are user/imported data and rendered as text only. */
