@@ -20,6 +20,7 @@ internal sealed class EnableBankingClient(HttpClient http, TimeProvider clock)
 {
     public const string Host = "api.enablebanking.com";
     private const string BaseUrl = "https://" + Host;
+    private const string PeriodRefusedCode = "WRONG_TRANSACTIONS_PERIOD";
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(1);
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -142,7 +143,14 @@ internal sealed class EnableBankingClient(HttpClient http, TimeProvider clock)
         }
 
         var status = response.StatusCode;
+        var isPeriodRefused = (await response.Content.ReadAsStringAsync(ct))
+            .Contains(PeriodRefusedCode, StringComparison.Ordinal);
         response.Dispose();
+        if (isPeriodRefused)
+        {
+            throw new TransactionsPeriodRefusedException();
+        }
+
         throw status switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
@@ -156,3 +164,7 @@ internal sealed class EnableBankingClient(HttpClient http, TimeProvider clock)
     private static string Encode(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
+
+/// <summary>The bank keeps no movements as far back as the request asked for.</summary>
+internal sealed class TransactionsPeriodRefusedException()
+    : Exception("The bank does not share movements from that far back.");

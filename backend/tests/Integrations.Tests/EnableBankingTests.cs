@@ -279,6 +279,40 @@ public sealed class EnableBankingTests
     }
 
     [Fact]
+    public async Task A_start_before_the_banks_history_reads_from_the_oldest_day_it_allows()
+    {
+        const string path = "/accounts/acc-0001/transactions?date_from=2020-01-01";
+        var (provider, http) = Provider(new ScriptedHandler()
+            .On(path, """{"code":422,"error":"WRONG_TRANSACTIONS_PERIOD","message":"Wrong transactions period requested"}""",
+                HttpStatusCode.UnprocessableEntity)
+            .On(path + "&strategy=longest",
+                $$"""{"transactions":[{{Transaction("ref-1", "5.00", "DBIT", "BOOK")}}],"continuation_key":"k1"}""")
+            .On(path + "&strategy=longest&continuation_key=k1",
+                $$"""{"transactions":[{{Transaction("ref-2", "2.40", "DBIT", "BOOK")}}],"continuation_key":null}"""));
+        var from = new DateOnly(2020, 1, 1);
+
+        var first = await provider.GetTransactionsAsync("sess-0001", "acc-0001", from, null, CancellationToken.None);
+        var second = await provider.GetTransactionsAsync("sess-0001", "acc-0001", from, first.ContinuationKey,
+            CancellationToken.None);
+
+        first.Transactions.Concat(second.Transactions).Select(t => t.EntryReference).ShouldBe(["ref-1", "ref-2"]);
+        second.ContinuationKey.ShouldBeNull();
+        http.Requests.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Another_refused_transactions_request_is_not_asked_again()
+    {
+        var (provider, http) = Provider(new ScriptedHandler().On("/accounts/acc-0001/transactions",
+            """{"code":422,"error":"WRONG_REQUEST_PARAMETERS"}""", HttpStatusCode.UnprocessableEntity));
+
+        await Should.ThrowAsync<ProviderUnavailableException>(() => provider.GetTransactionsAsync("sess-0001",
+            "acc-0001", new DateOnly(2026, 9, 18), null, CancellationToken.None));
+
+        http.Requests.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task Balances_are_read_as_exact_decimals()
     {
         var (provider, _) = Provider(new ScriptedHandler().On("/accounts/acc-0001/balances", """

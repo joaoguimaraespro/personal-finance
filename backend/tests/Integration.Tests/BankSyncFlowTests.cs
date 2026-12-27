@@ -6,6 +6,7 @@ using Integrations.Application;
 using Integrations.Application.Banks;
 using Integrations.Application.Connections;
 using Integrations.Infrastructure.Banks.Demo;
+using Investments.Application.NetWorth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -120,7 +121,7 @@ public sealed class BankSyncFlowTests(ApiFactory factory)
         const string payload = "{\"iban\":\"PT50000000000000000009999\",\"session\":\"demo-session-flow-0001\"}";
         var pipeline = new BankSyncPipeline(db, services.GetRequiredService<ICredentialProtector>(),
             new FailingProviders(new HttpRequestException(payload)), services.GetRequiredService<BankAccountSync>(),
-            TimeProvider.System, NullLogger<BankSyncPipeline>.Instance);
+            services.GetRequiredService<NetWorthService>(), TimeProvider.System, NullLogger<BankSyncPipeline>.Instance);
 
         var result = await pipeline.RunAsync(connection.Id, SyncTrigger.Manual, CancellationToken.None);
 

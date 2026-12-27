@@ -3,6 +3,7 @@ using Finance.Application.Abstractions;
 using Finance.Domain.Categories;
 using Finance.Domain.Inbox;
 using Finance.Domain.Transactions;
+using Microsoft.EntityFrameworkCore;
 
 namespace Finance.Application.Inbox;
 
@@ -27,15 +28,69 @@ public static class Suggestions
             return new InboxSuggestion(TransactionType.Transfer, null, own, SuggestionSource.None);
         }
 
-        var plain = movement.Direction == MovementDirection.In ? TransactionType.Income : TransactionType.Expense;
+        var plain = PlainType(movement);
         if (movement.MerchantKey is { } key && rulesByMerchant.TryGetValue(key, out var rule) &&
-            FromRule(rule, plain, activeCategories) is { } learned)
+            FromRule(rule, movement, activeCategories) is { } learned)
         {
             return learned;
         }
 
         return new InboxSuggestion(plain, null, null, SuggestionSource.None);
     }
+
+    /// <summary>
+    /// Applies new or changed <paramref name="rules"/> to the movements still waiting, with the precedence of
+    /// <see cref="For"/>: a transfer seen by the counterparty's account is kept, and a rule that no longer fits takes
+    /// back what a rule had suggested.
+    /// </summary>
+    public static void Refresh(IEnumerable<BankMovement> waiting, IReadOnlyCollection<CategoryRule> rules,
+        IReadOnlyDictionary<Guid, CategoryType> activeCategories)
+    {
+        var byMerchant = rules.ToDictionary(r => r.MerchantKey, StringComparer.Ordinal);
+        foreach (var movement in waiting.Where(m => m.State == BankMovementState.New && !IsOwnAccountTransfer(m)))
+        {
+            if (movement.MerchantKey is not { } key || !byMerchant.TryGetValue(key, out var rule))
+            {
+                continue;
+            }
+
+            if (FromRule(rule, movement, activeCategories) is { } learned)
+            {
+                movement.Suggest(learned);
+            }
+            else if (movement.SuggestionSource == SuggestionSource.Rule)
+            {
+                movement.Suggest(new InboxSuggestion(PlainType(movement), null, null, SuggestionSource.None));
+            }
+        }
+    }
+
+    /// <summary>Refreshes every waiting movement of the merchants of <paramref name="rules"/> and saves.</summary>
+    public static async Task RefreshWaitingAsync(IFinanceDb db, IReadOnlyCollection<CategoryRule> rules,
+        CancellationToken ct)
+    {
+        if (rules.Count == 0)
+        {
+            return;
+        }
+
+        var merchants = rules.Select(r => r.MerchantKey).ToList();
+        var waiting = await db.BankMovements
+            .Where(m => m.State == BankMovementState.New && merchants.Contains(m.MerchantKey!))
+            .ToListAsync(ct);
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+
+        var active = await db.Categories.AsNoTracking().Where(c => c.ArchivedAtUtc == null)
+            .ToDictionaryAsync(c => c.Id, c => c.Type, ct);
+        Refresh(waiting, rules, active);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static bool IsOwnAccountTransfer(BankMovement movement) =>
+        movement.SuggestedType == TransactionType.Transfer && movement.SuggestionSource == SuggestionSource.None;
 
     /// <summary>
     /// When the owner turned AI suggestions on, asks <paramref name="suggester"/> once for every new item that still has
@@ -83,12 +138,16 @@ public static class Suggestions
     private static MovementDirection DirectionOf(CategoryType type) =>
         type == CategoryType.Income ? MovementDirection.In : MovementDirection.Out;
 
-    private static InboxSuggestion? FromRule(CategoryRule rule, TransactionType plain,
+    private static TransactionType PlainType(BankMovement movement) =>
+        movement.Direction == MovementDirection.In ? TransactionType.Income : TransactionType.Expense;
+
+    private static InboxSuggestion? FromRule(CategoryRule rule, BankMovement movement,
         IReadOnlyDictionary<Guid, CategoryType> activeCategories)
     {
+        var plain = PlainType(movement);
         if (rule.Type == TransactionType.Transfer)
         {
-            return rule.CounterAccountId is { } target
+            return rule.CounterAccountId is { } target && target != movement.AccountId
                 ? new InboxSuggestion(TransactionType.Transfer, null, target, SuggestionSource.Rule)
                 : null;
         }

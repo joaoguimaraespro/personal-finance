@@ -80,7 +80,7 @@ the same merchant and check that Groceries is suggested and marked as learned.
 4. **Given** no rule matches and AI suggestions are off (the default), **When** the item arrives, **Then** it has no
    suggestion and "confirm all" leaves it in the inbox.
 5. **Given** the owner opens the list of learned rules, **When** they delete or edit one, **Then** later items use the
-   changed rules.
+   changed rules, and an edit also changes the suggestion of the merchant's items still waiting.
 
 ---
 
@@ -230,7 +230,7 @@ movements appear in the inbox; upload the same file again and check that nothing
 
 - **FR-015**: Each item MUST get a suggested type (expense, income, transfer between own accounts) and category.
 - **FR-016**: Confirming an item from a merchant MUST create or update a rule merchant → category (and type) used for
-  later items; the owner MUST be able to list, edit and delete rules.
+  later items and for the merchant's items still waiting; the owner MUST be able to list, edit and delete rules.
 - **FR-017**: When no rule matches and the owner has enabled AI suggestions, the app MUST ask the AI for a category
   chosen from the owner's own active categories, sending only the movement's description, amount sign and the category
   names; AI suggestions are off by default.

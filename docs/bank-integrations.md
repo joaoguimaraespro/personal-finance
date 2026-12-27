@@ -35,7 +35,8 @@ free, for the personal use of private individuals only ([terms](https://enableba
 5. **Paste the application id and the key** in *Connections → Banks → Provider keys*.
 6. **Link each bank** with *Link a bank*: you sign in at the bank and come back to the app.
 7. **Map every account** with *Map accounts*, to an existing app account or to a new one. The first sync starts right
-   away and its movements wait in the inbox.
+   away and its movements wait in the inbox. If the bank shares less history than the start date you picked, the sync
+   begins at the oldest day it allows.
 8. **Renew the consent every 180 days** at most. The app reminds you 14 days before; *Renew consent* takes you to the
    bank again and keeps your accounts and movements.
 9. **Optional: import a statement** when sync is not available. In Revolut, open the account, ask for its statement in
@@ -60,4 +61,5 @@ free, for the personal use of private individuals only ([terms](https://enableba
 - Movements, your decisions and the learned rules are part of the backup and the JSON archive. Bank links, keys and
   consents are **not** in the archive: after restoring one into a new installation, save the keys and link the banks
   again. Map each bank account to its restored app account and nothing you already decided comes back.
+- A bank balance dated before today also corrects the net worth already recorded for the days since then.
 - Each account is read at most every 6 hours, plus when you press *Sync now*.

@@ -11,7 +11,7 @@ import { Api } from '../../core/api';
 import { Confirm } from '../../core/confirm';
 import { deleteAccountConfirmed } from '../../shared/account-deletion';
 import { DataEvents } from '../../core/data-events';
-import { DayPipe, MoneyPipe, PercentPipe, today } from '../../core/format';
+import { DayPipe, MoneyPipe, PercentPipe, today, unbroken } from '../../core/format';
 import { Account, AccountKind, Broker, InterestPayout, InterestRate } from '../../core/models';
 import { Prefs } from '../../core/prefs';
 import { Toasts } from '../../core/toast';
@@ -272,7 +272,7 @@ export const canBeRestricted = (kind: AccountKind) =>
                     <p class="num text-xs" data-testid="records-difference">
                       {{
                         'accounts.recordsDifference'
-                          | translate: { amount: (a.recordsDifference | money: a.currency : true) }
+                          | translate: { amount: signedAmount(a.recordsDifference, a.currency) }
                       }}
                     </p>
                     @if (!a.archived) {
@@ -950,11 +950,15 @@ export class AccountsComponent {
 
   protected readonly adjusting = signal<string | null>(null);
 
+  protected signedAmount(value: number | null | undefined, currency: string): string {
+    return unbroken(this.money.transform(value, currency, true));
+  }
+
   protected async adjustToBank(a: Account): Promise<void> {
     const ok = await this.confirm.ask(
       this.i18n.instant('accounts.adjustAsk', {
         name: a.name,
-        amount: this.money.transform(a.recordsDifference, a.currency, true),
+        amount: this.signedAmount(a.recordsDifference, a.currency),
         date: this.day.transform(a.bankBalanceOn),
       }),
       { confirmLabel: this.i18n.instant('accounts.adjust') },
