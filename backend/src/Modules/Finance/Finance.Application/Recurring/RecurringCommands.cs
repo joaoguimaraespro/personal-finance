@@ -1,4 +1,5 @@
 using Finance.Application.Abstractions;
+using Finance.Application.Inbox;
 using Finance.Application.Transactions;
 using Finance.Domain.Recurring;
 using Finance.Domain.Transactions;
@@ -63,9 +64,10 @@ public static class RecurringCommands
     }
 
     /// <summary>Turns a pending proposal into a real transaction (source Recurring), optionally adjusted.</summary>
+    /// <remarks>Refused while the bank is still expected to bring its movement to the inbox.</remarks>
     /// <param name="cardPayment">Paid with a broker's card, from that broker account (see BrokerMovements).</param>
-    public static async Task<Result<Transaction>> ConfirmAsync(IFinanceDb db, Guid id, ConfirmExpectedRequest? req,
-        DateTimeOffset now, CancellationToken ct, bool cardPayment = false)
+    public static async Task<Result<Transaction>> ConfirmAsync(IFinanceDb db, IBankFeeds feeds, Guid id,
+        ConfirmExpectedRequest? req, DateTimeOffset now, CancellationToken ct, bool cardPayment = false)
     {
         var item = await db.ExpectedTransactions.FindAsync([id], ct);
         if (item is null)
@@ -80,6 +82,13 @@ public static class RecurringCommands
 
         var template = await db.RecurringTransactions.AsNoTracking()
             .FirstAsync(r => r.Id == item.RecurringTransactionId, ct);
+        var window = (await InboxEndpoints.SettingsAsync(db, ct)).MatchWindowDays;
+        if (ExpectedStates.Of(template, item.DueOn, await feeds.GetAsync(ct), window,
+                DateOnly.FromDateTime(now.UtcDateTime), req?.AccountId) == ExpectedState.WaitingForBank)
+        {
+            return RecurringEndpoints.WaitsForBank;
+        }
+
         var draft = template.ToDraft(req?.OccurredOn ?? item.DueOn, req?.Amount ?? item.Amount) with
         {
             AccountId = req?.AccountId ?? template.AccountId,

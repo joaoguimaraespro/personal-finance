@@ -718,9 +718,20 @@ namespace Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("ai_suggestions_enabled");
 
+                    b.Property<decimal>("AmountTolerancePercent")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasDefaultValue(10m)
+                        .HasColumnName("amount_tolerance_percent");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
+
+                    b.Property<int>("MatchWindowDays")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(5)
+                        .HasColumnName("match_window_days");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")

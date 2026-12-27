@@ -42,7 +42,9 @@ public sealed record LinkRequest(Guid TransactionId);
 
 public sealed record ConfirmAllRequest(IReadOnlyList<Guid>? Ids);
 
-public sealed record InboxSettingsDto(bool AiSuggestionsEnabled);
+/// <summary>The inbox preferences. In a request, what is left out keeps its value.</summary>
+public sealed record InboxSettingsDto(bool? AiSuggestionsEnabled, decimal? AmountTolerancePercent = null,
+    int? MatchWindowDays = null);
 
 /// <summary>
 /// The review inbox for synced and imported bank movements. Nothing here counts in the ledger until it is confirmed
@@ -86,8 +88,11 @@ public static class InboxEndpoints
             (await InboxCommands.UnlinkAsync(db, id, ct)).ToHttp());
 
         group.MapGet("/settings", async (IFinanceDb db, CancellationToken ct) =>
-            Results.Ok(new InboxSettingsDto(
-                await db.InboxSettings.AsNoTracking().Select(s => s.AiSuggestionsEnabled).FirstOrDefaultAsync(ct))));
+        {
+            var settings = await SettingsAsync(db, ct);
+            return Results.Ok(new InboxSettingsDto(settings.AiSuggestionsEnabled, settings.AmountTolerancePercent,
+                settings.MatchWindowDays));
+        });
 
         group.MapPut("/settings", async (InboxSettingsDto req, IFinanceDb db, CancellationToken ct) =>
         {
@@ -98,13 +103,24 @@ public static class InboxEndpoints
                 db.InboxSettings.Add(settings);
             }
 
-            settings.SetAiSuggestions(req.AiSuggestionsEnabled);
+            var matching = settings.SetMatching(req.AmountTolerancePercent ?? settings.AmountTolerancePercent,
+                req.MatchWindowDays ?? settings.MatchWindowDays);
+            if (matching.IsFailure)
+            {
+                return ResultHttp.Problem(matching.Error);
+            }
+
+            settings.SetAiSuggestions(req.AiSuggestionsEnabled ?? settings.AiSuggestionsEnabled);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         });
 
         group.MapRules();
     }
+
+    /// <summary>The owner's preferences, or the defaults while nothing was saved.</summary>
+    public static async Task<InboxSettings> SettingsAsync(IFinanceDb db, CancellationToken ct) =>
+        await db.InboxSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? InboxSettings.CreateDefault();
 
     public static Task<int> CountNewAsync(IFinanceDb db, CancellationToken ct) =>
         db.BankMovements.CountAsync(m => m.State == BankMovementState.New, ct);

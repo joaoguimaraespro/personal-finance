@@ -178,6 +178,36 @@ public sealed class InboxEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Matching_settings_are_saved_within_limits_and_kept_when_left_out()
+    {
+        var api = await factory.OwnerAsync();
+        async Task<(decimal, int)> Stored()
+        {
+            var settings = await api.GetJsonAsync("/api/inbox/settings");
+            return (settings.GetProperty("amountTolerancePercent").GetDecimal(),
+                settings.GetProperty("matchWindowDays").GetInt32());
+        }
+
+        try
+        {
+            await ApiClient.EnsureAsync(await api.PutAsync("/api/inbox/settings",
+                new { amountTolerancePercent = 12.5m, matchWindowDays = 3 }));
+            (await Stored()).ShouldBe((12.5m, 3));
+
+            await ApiClient.EnsureAsync(await api.PutAsync("/api/inbox/settings", new { aiSuggestionsEnabled = false }));
+            (await Stored()).ShouldBe((12.5m, 3));
+
+            (await api.PutAsync("/api/inbox/settings", new { matchWindowDays = 8 })).StatusCode
+                .ShouldBe(HttpStatusCode.BadRequest);
+            (await Stored()).ShouldBe((12.5m, 3));
+        }
+        finally
+        {
+            await api.PutAsync("/api/inbox/settings", new { amountTolerancePercent = 10m, matchWindowDays = 5 });
+        }
+    }
+
+    [Fact]
     public async Task A_confirmation_creates_a_rule_the_owner_can_edit_and_delete()
     {
         var (api, account) = await InboxWithAsync("Inbox rules api bank", ("api-rule", 6m, "LOJA API REGRA"));
@@ -214,7 +244,11 @@ public sealed class InboxEndpointTests(ApiFactory factory)
         var category = await ExpenseCategoryAsync(api);
         var transaction = await api.CreateAsync("/api/transactions", new
         {
-            type = "Expense", occurredOn = "2026-11-01", amount = 99m, currency = "EUR", accountId = account,
+            type = "Expense",
+            occurredOn = "2026-11-01",
+            amount = 99m,
+            currency = "EUR",
+            accountId = account,
             categoryId = category,
         });
         var ids = (await ItemsAsync(api, account)).Select(i => i.GetProperty("id").GetGuid()).ToList();

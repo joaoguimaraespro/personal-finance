@@ -17,6 +17,7 @@ public static class IntegrationsModule
         services.AddSingleton<Banks.BankSyncQueue>();
         services.AddSingleton<Banks.BankStatementReader>();
         services.AddScoped<Banks.StatementImport>();
+        services.AddScoped<Finance.Application.Abstractions.IBankFeeds, Banks.BankFeeds>();
         services.AddScoped<PortfolioInstrumentSource>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, Connections.ConnectionNotificationSource>();
         services.AddScoped<SharedKernel.Notifications.INotificationSource, Banks.BankConnectionNotificationSource>();

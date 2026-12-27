@@ -47,7 +47,8 @@ public sealed class JsonArchiveBankTests(ApiFactory factory)
     {
         var api = await factory.OwnerAsync();
         await SeedInboxAsync();
-        await ApiClient.EnsureAsync(await api.PutAsync("/api/inbox/settings", new { aiSuggestionsEnabled = true }));
+        await ApiClient.EnsureAsync(await api.PutAsync("/api/inbox/settings",
+            new { aiSuggestionsEnabled = true, amountTolerancePercent = 12.5m, matchWindowDays = 3 }));
         await using var fresh = new ApiFactory();
         await fresh.InitializeAsync();
         var freshApi = await fresh.OwnerAsync();
@@ -64,8 +65,10 @@ public sealed class JsonArchiveBankTests(ApiFactory factory)
             var rules = await RulesAsync(factory);
             rules.Count.ShouldBe(2);
             (await RulesAsync(fresh)).ShouldBe(rules);
-            (await freshApi.GetJsonAsync("/api/inbox/settings")).GetProperty("aiSuggestionsEnabled").GetBoolean()
-                .ShouldBeTrue();
+            var settings = await freshApi.GetJsonAsync("/api/inbox/settings");
+            settings.GetProperty("aiSuggestionsEnabled").GetBoolean().ShouldBeTrue();
+            settings.GetProperty("amountTolerancePercent").GetDecimal().ShouldBe(12.5m);
+            settings.GetProperty("matchWindowDays").GetInt32().ShouldBe(3);
 
             (await AddAgainAsync(fresh, original)).ShouldBe(
                 new InboxAddResult(Added: 0, Known: original.Count, Pending: 0, Invalid: 0));
@@ -76,7 +79,8 @@ public sealed class JsonArchiveBankTests(ApiFactory factory)
         }
         finally
         {
-            await api.PutAsync("/api/inbox/settings", new { aiSuggestionsEnabled = false });
+            await api.PutAsync("/api/inbox/settings",
+                new { aiSuggestionsEnabled = false, amountTolerancePercent = 10m, matchWindowDays = 5 });
         }
     }
 

@@ -1,9 +1,9 @@
-using FluentValidation;
 using Finance.Application.Abstractions;
 using Finance.Application.Http;
 using Finance.Application.Interest;
 using Finance.Domain.Accounts;
 using Finance.Domain.Transactions;
+using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -30,7 +30,8 @@ public sealed record AccountDto(
     bool RestrictedUse = false,
     bool IsTemporary = false,
     DateOnly? BankBalanceOn = null,
-    decimal? RecordsDifference = null);
+    decimal? RecordsDifference = null,
+    bool FedByBank = false);
 
 /// <summary>Which allocation bucket a broker account's synced deposits count towards (null: none).</summary>
 public sealed record SetAllocationBucketRequest(Guid? BucketId);
@@ -107,7 +108,7 @@ public static class AccountEndpoints
 
         // People the owner shares costs with are accounts too, but they live on the Sharing page: listed only on request.
         group.MapGet("/", async (IFinanceDb db, bool? includeArchived, bool? includePeople, TimeProvider clock,
-            CancellationToken ct) =>
+            IBankFeeds bankFeeds, CancellationToken ct) =>
         {
             var accounts = await db.Accounts.AsNoTracking()
                 .Where(a => includeArchived == true || a.ArchivedAtUtc == null)
@@ -118,8 +119,9 @@ public static class AccountEndpoints
             var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
             var interest = await InterestSummariesAsync(db, accounts, today, ct);
             var bank = await BankReconciliation.ComputeAsync(db, accounts, today, ct);
+            var feeds = await bankFeeds.GetAsync(ct);
             return Results.Ok(accounts.Select(a => ToDto(a, balances[a.Id], interest.GetValueOrDefault(a.Id),
-                bank.GetValueOrDefault(a.Id))));
+                bank.GetValueOrDefault(a.Id), feeds.ContainsKey(a.Id))));
         });
 
         group.MapPost("/", async (CreateAccountRequest req, IFinanceDb db, TimeProvider clock, CancellationToken ct) =>
@@ -256,11 +258,12 @@ public static class AccountEndpoints
     };
 
     private static AccountDto ToDto(Account a, decimal balance, AccountInterestDto? interest = null,
-        BankDifference? bank = null) => new(a.Id,
+        BankDifference? bank = null, bool fedByBank = false) => new(a.Id,
         a.Name, a.Kind, a.Currency, a.Institution, Mask(a.Identifier), a.OpeningBalance, a.OpeningBalanceOn, balance,
         a.IsManual, a.IsLiability, a.ArchivedAtUtc is not null,
         interest ?? (a.SupportsInterest ? new AccountInterestDto(null, null, null, a.InterestPayout, 0, 0, 0) : null),
-        a.AllocationBucketId, a.RestrictedUse, a.IsTemporary, bank?.On, bank is { Amount: not 0 } ? bank.Amount : null);
+        a.AllocationBucketId, a.RestrictedUse, a.IsTemporary, bank?.On, bank is { Amount: not 0 } ? bank.Amount : null,
+        fedByBank);
 
     /// <summary>Current rate and this year's interest (real + estimated) for every account that can earn interest.</summary>
     public static async Task<Dictionary<Guid, AccountInterestDto>> InterestSummariesAsync(IFinanceDb db,
@@ -301,7 +304,11 @@ public static class AccountEndpoints
             .ToListAsync(ct);
         sums.AddRange(splitLines.Select(l => new
         {
-            l.AccountId, Estimated = false, ThisYear = true, l.Base, l.Original,
+            l.AccountId,
+            Estimated = false,
+            ThisYear = true,
+            l.Base,
+            l.Original,
         }));
 
         var result = new Dictionary<Guid, AccountInterestDto>();
