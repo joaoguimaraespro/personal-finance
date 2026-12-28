@@ -1,5 +1,7 @@
 using Finance.Application.Abstractions;
 using Finance.Application.Goals;
+using Finance.Application.Inbox;
+using Finance.Application.Recurring;
 using Finance.Application.Sharing;
 using Finance.Domain.Interest;
 using Finance.Domain.Recurring;
@@ -13,7 +15,7 @@ namespace Finance.Application.Notifications;
 /// Finance's part of the notification centre: recurring items due for confirmation, closed interest months still
 /// estimated, and goals that reached their target. Read-only.
 /// </summary>
-public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSource
+public sealed class FinanceNotificationSource(IFinanceDb db, IBankFeeds feeds) : INotificationSource
 {
     /// <summary>Cap for the kinds the inbox badge does not count; those it counts are always complete.</summary>
     public const int MaxPerKind = 50;
@@ -54,7 +56,9 @@ public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSour
                 p.Id,
                 new Dictionary<string, object?>
                 {
-                    ["name"] = p.Name, ["amount"] = Math.Abs(p.Balance), ["currency"] = Currency.Base,
+                    ["name"] = p.Name,
+                    ["amount"] = Math.Abs(p.Balance),
+                    ["currency"] = Currency.Base,
                     ["open"] = p.Open.Count,
                 },
                 []);
@@ -92,8 +96,12 @@ public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSour
                     loan.AccountId,
                     new Dictionary<string, object?>
                     {
-                        ["name"] = name, ["number"] = due.Number, ["amount"] = due.Payment,
-                        ["interest"] = due.Interest, ["capital"] = due.Principal, ["currency"] = Currency.Base,
+                        ["name"] = name,
+                        ["number"] = due.Number,
+                        ["amount"] = due.Payment,
+                        ["interest"] = due.Interest,
+                        ["capital"] = due.Principal,
+                        ["currency"] = Currency.Base,
                         ["overdue"] = due.Date < today,
                     },
                     ["confirm", "skip"]));
@@ -125,10 +133,12 @@ public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSour
                 join r in db.RecurringTransactions.AsNoTracking() on e.RecurringTransactionId equals r.Id
                 where e.Status == ExpectedStatus.Pending && e.DueOn <= today
                 orderby e.DueOn, r.Name
-                select new { e.Id, r.Name, r.Type, e.DueOn, e.Amount, e.Currency })
+                select new { e.Id, r.Name, r.Type, e.DueOn, e.Amount, e.Currency, Template = r })
             .ToListAsync(ct);
+        var wait = await BankWait.LoadAsync(db, feeds, ct);
 
-        return due.Select(e => new NotificationItem(
+        return due.Where(e => ExpectedStates.Of(e.Id, e.Template, e.DueOn, wait, today) !=
+                              ExpectedState.WaitingForBank).Select(e => new NotificationItem(
             $"recurring:{e.Id}",
             NotificationKind.RecurringDue,
             e.DueOn < today ? NotificationSeverity.Warning : NotificationSeverity.Info,
@@ -137,7 +147,10 @@ public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSour
             e.Id,
             new Dictionary<string, object?>
             {
-                ["name"] = e.Name, ["type"] = e.Type.ToString(), ["amount"] = e.Amount, ["currency"] = e.Currency,
+                ["name"] = e.Name,
+                ["type"] = e.Type.ToString(),
+                ["amount"] = e.Amount,
+                ["currency"] = e.Currency,
                 ["overdue"] = e.DueOn < today,
             },
             ["confirm", "skip"]));
@@ -167,8 +180,11 @@ public sealed class FinanceNotificationSource(IFinanceDb db) : INotificationSour
                 m.Id,
                 new Dictionary<string, object?>
                 {
-                    ["account"] = m.Name, ["accountId"] = m.AccountId, ["month"] = period.ToString(),
-                    ["amount"] = m.EstimatedAmount, ["currency"] = m.Currency,
+                    ["account"] = m.Name,
+                    ["accountId"] = m.AccountId,
+                    ["month"] = period.ToString(),
+                    ["amount"] = m.EstimatedAmount,
+                    ["currency"] = m.Currency,
                 },
                 ["confirm"]);
         });

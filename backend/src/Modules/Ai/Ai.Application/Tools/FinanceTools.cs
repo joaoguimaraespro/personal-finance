@@ -3,7 +3,9 @@ using Ai.Contracts;
 using Finance.Application.Abstractions;
 using Finance.Application.Accounts;
 using Finance.Application.Goals;
+using Finance.Application.Inbox;
 using Finance.Application.Loans;
+using Finance.Application.Recurring;
 using Finance.Application.Sharing;
 using Finance.Domain.Accounts;
 using Finance.Domain.Categories;
@@ -36,7 +38,7 @@ public sealed record ToolOutput(object Data, int RecordCount);
 /// All numbers come from the same calculators as the application.
 /// </summary>
 public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments, LedgerAggregates ledger,
-    PortfolioQueries portfolio, NetWorthService netWorth, FxRates fx)
+    PortfolioQueries portfolio, NetWorthService netWorth, FxRates fx, IBankFeeds bankFeeds)
 {
     public Task<ToolOutput> RunAsync(string tool, ToolContext ctx, CancellationToken ct) => tool switch
     {
@@ -91,9 +93,16 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         var r = await ReportEndpoints.MonthlyComparisonAsync(ledger, period, ct);
         object Shape(MonthlySummary m) => new
         {
-            period = m.Period.ToString(), income = m.Income, fixedExpenses = m.FixedExpenses,
-            variableExpenses = m.VariableExpenses, totalExpenses = m.TotalExpenses, invested = m.Invested, saved = m.Saved,
-            netBalance = m.NetBalance, savingsRate = m.SavingsRate, expenseBudget = m.ExpenseBudget,
+            period = m.Period.ToString(),
+            income = m.Income,
+            fixedExpenses = m.FixedExpenses,
+            variableExpenses = m.VariableExpenses,
+            totalExpenses = m.TotalExpenses,
+            invested = m.Invested,
+            saved = m.Saved,
+            netBalance = m.NetBalance,
+            savingsRate = m.SavingsRate,
+            expenseBudget = m.ExpenseBudget,
             expenseBudgetRemaining = m.ExpenseBudgetBalance,
         };
         return new(new { currency = Currency.Base, current = Shape(r.Current), previous = Shape(r.Previous) }, 2);
@@ -168,19 +177,29 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         }
 
         var rows = await (from t in query
-                join c in finance.Categories on t.CategoryId equals c.Id into cs
-                from c in cs.DefaultIfEmpty()
-                join a in finance.Accounts on t.AccountId equals a.Id
-                orderby t.OccurredOn descending, t.CreatedAtUtc descending
-                select new
-                {
-                    t.Id, t.Type, t.OccurredOn, t.OriginalAmount, t.OriginalCurrency, t.BaseAmount, t.IsRefund,
-                    Category = c == null ? null : c.Name, t.Description, t.Notes, Account = a.Institution ?? a.Name,
-                    t.Source, Splits = (from sp in t.Splits
-                        join sc in finance.Categories on sp.CategoryId equals sc.Id
-                        orderby sp.Position
-                        select new SplitRow(sc.Name, sp.OriginalAmount)).ToList(),
-                })
+                          join c in finance.Categories on t.CategoryId equals c.Id into cs
+                          from c in cs.DefaultIfEmpty()
+                          join a in finance.Accounts on t.AccountId equals a.Id
+                          orderby t.OccurredOn descending, t.CreatedAtUtc descending
+                          select new
+                          {
+                              t.Id,
+                              t.Type,
+                              t.OccurredOn,
+                              t.OriginalAmount,
+                              t.OriginalCurrency,
+                              t.BaseAmount,
+                              t.IsRefund,
+                              Category = c == null ? null : c.Name,
+                              t.Description,
+                              t.Notes,
+                              Account = a.Institution ?? a.Name,
+                              t.Source,
+                              Splits = (from sp in t.Splits
+                                        join sc in finance.Categories on sp.CategoryId equals sc.Id
+                                        orderby sp.Position
+                                        select new SplitRow(sc.Name, sp.OriginalAmount)).ToList(),
+                          })
             .Take(limit).ToListAsync(ct);
 
         var withAccount = ctx.Has(AiScopes.RawTransactions);
@@ -222,8 +241,14 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         var byCategory = totals.SelectMany(t => t.IncomeByCategory)
             .GroupBy(kv => kv.Key).Select(g => new { category = names.GetValueOrDefault(g.Key, "Other"), total = g.Sum(kv => kv.Value) })
             .OrderByDescending(x => x.total).ToList();
-        return new(new { period = label, currency = Currency.Base, totalIncome = totals.Sum(t => t.Income), byCategory,
-            note = "Broker dividends are reported separately by get_dividend_summary." }, byCategory.Count);
+        return new(new
+        {
+            period = label,
+            currency = Currency.Base,
+            totalIncome = totals.Sum(t => t.Income),
+            byCategory,
+            note = "Broker dividends are reported separately by get_dividend_summary."
+        }, byCategory.Count);
     }
 
     private async Task<ToolOutput> NetWorthAsync(ToolContext ctx, CancellationToken ct)
@@ -269,8 +294,13 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             var latest = a.Valuations.OrderByDescending(v => v.Date).FirstOrDefault();
             return new
             {
-                id = a.Id, kind = a.Kind.ToString(), name = UntrustedText.From(a.Name), currency = a.Currency,
-                liability = a.IsLiability ? true : (bool?)null, value = latest?.Value, valuedOn = latest?.Date,
+                id = a.Id,
+                kind = a.Kind.ToString(),
+                name = UntrustedText.From(a.Name),
+                currency = a.Currency,
+                liability = a.IsLiability ? true : (bool?)null,
+                value = latest?.Value,
+                valuedOn = latest?.Date,
             };
         }).ToList();
     }
@@ -281,11 +311,21 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         return new(new
         {
             currency = Currency.Base,
-            totalValue = s.TotalValue, marketValue = s.MarketValue, cash = s.Cash,
-            dayChange = s.DayChange, dayChangePercent = s.DayChangePercent, dayChangeBasis = Basis(s.DayChangeBasis),
-            netContributions = s.NetContributions, totalReturn = s.TotalReturn,
-            totalReturnPercent = s.TotalReturnPercent, since = s.Since, unrealizedPnl = s.UnrealizedPnl,
-            realizedPnl = s.RealizedPnl, dividendsNet = s.Dividends, feesAndTaxes = s.Fees, positions = s.Positions,
+            totalValue = s.TotalValue,
+            marketValue = s.MarketValue,
+            cash = s.Cash,
+            dayChange = s.DayChange,
+            dayChangePercent = s.DayChangePercent,
+            dayChangeBasis = Basis(s.DayChangeBasis),
+            netContributions = s.NetContributions,
+            totalReturn = s.TotalReturn,
+            totalReturnPercent = s.TotalReturnPercent,
+            since = s.Since,
+            unrealizedPnl = s.UnrealizedPnl,
+            realizedPnl = s.RealizedPnl,
+            dividendsNet = s.Dividends,
+            feesAndTaxes = s.Fees,
+            positions = s.Positions,
             brokers = s.Accounts.Select(a => a.Broker.ToString()).Distinct(),
             lastSyncUtc = s.LastSyncUtc,
         }, 1);
@@ -316,11 +356,20 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
                 var manual = p.Holdings.Where(h => h.Broker == DataSource.Manual).ToList();
                 return new
                 {
-                    symbol = p.Symbol, name = UntrustedText.From(p.Name), isin = p.Isin, assetClass = p.AssetClass.ToString(),
-                    quantity = p.Quantity, priceCurrency = p.Currency, lastPrice = p.LastPrice, averagePrice = p.AveragePrice,
-                    marketValue = p.MarketValueBase, dayChange = p.DayChangeBase, dayChangePercent = p.DayChangePercent,
+                    symbol = p.Symbol,
+                    name = UntrustedText.From(p.Name),
+                    isin = p.Isin,
+                    assetClass = p.AssetClass.ToString(),
+                    quantity = p.Quantity,
+                    priceCurrency = p.Currency,
+                    lastPrice = p.LastPrice,
+                    averagePrice = p.AveragePrice,
+                    marketValue = p.MarketValueBase,
+                    dayChange = p.DayChangeBase,
+                    dayChangePercent = p.DayChangePercent,
                     dayChangeBasis = Basis(p.DayChangeBasis),
-                    unrealizedPnl = p.UnrealizedPnlBase, unrealizedPnlPercent = p.UnrealizedPnlPercent,
+                    unrealizedPnl = p.UnrealizedPnlBase,
+                    unrealizedPnlPercent = p.UnrealizedPnlPercent,
                     portfolioWeight = p.PortfolioWeight,
                     source = manual.Count == p.Holdings.Count ? "manual" : manual.Count == 0 ? "broker" : "mixed",
                     brokers = p.Holdings.Where(h => h.Broker != DataSource.Manual).Select(h => h.Broker.ToString()).Distinct(),
@@ -346,9 +395,16 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             .Select(s => new { month = $"{s.Date:yyyy-MM}", value = s.Value, netContributions = s.NetContributions }).ToList();
         return new(new
         {
-            currency = Currency.Base, from = p.From, to = p.To,
-            timeWeightedReturnCumulative = p.TimeWeightedReturn, moneyWeightedReturnAnnualised = p.MoneyWeightedReturn,
-            startValue = p.StartValue, endValue = p.EndValue, netContributions = p.NetFlows, gain = p.Gain, monthEnds,
+            currency = Currency.Base,
+            from = p.From,
+            to = p.To,
+            timeWeightedReturnCumulative = p.TimeWeightedReturn,
+            moneyWeightedReturnAnnualised = p.MoneyWeightedReturn,
+            startValue = p.StartValue,
+            endValue = p.EndValue,
+            netContributions = p.NetFlows,
+            gain = p.Gain,
+            monthEnds,
         }, monthEnds.Count);
     }
 
@@ -363,12 +419,17 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         var rewardSymbols = rewards.BySecurity.Select(s => s.Symbol).ToHashSet(StringComparer.Ordinal);
         return new(new
         {
-            year, currency = Currency.Base, totalNet = d.TotalNetBase,
-            dividendsNet = d.TotalNetBase - rewards.TotalNetBase, cryptoRewardsNet = rewards.TotalNetBase,
+            year,
+            currency = Currency.Base,
+            totalNet = d.TotalNetBase,
+            dividendsNet = d.TotalNetBase - rewards.TotalNetBase,
+            cryptoRewardsNet = rewards.TotalNetBase,
             byMonth = d.ByMonth.TakeLast(36).Select(m => new { month = m.Period, net = m.Amount }),
             bySecurity = d.BySecurity.Take(10).Select(s => new
             {
-                symbol = s.Symbol, name = UntrustedText.From(s.Name), net = s.Amount,
+                symbol = s.Symbol,
+                name = UntrustedText.From(s.Name),
+                net = s.Amount,
                 kind = rewardSymbols.Contains(s.Symbol) ? "crypto_reward" : "dividend",
             }),
         }, d.ByMonth.Count);
@@ -401,8 +462,14 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             items = goals.Select(g => new
             {
                 id = ctx.Has(AiScopes.PlanningWrite) ? g.Id : (Guid?)null,
-                name = UntrustedText.From(g.Name), target = g.TargetAmount, current = g.CurrentAmount, progress = g.Progress,
-                remaining = g.Remaining, targetDate = g.TargetDate, neededPerMonth = g.MonthlyNeeded, achieved = g.Achieved,
+                name = UntrustedText.From(g.Name),
+                target = g.TargetAmount,
+                current = g.CurrentAmount,
+                progress = g.Progress,
+                remaining = g.Remaining,
+                targetDate = g.TargetDate,
+                neededPerMonth = g.MonthlyNeeded,
+                achieved = g.Achieved,
             }),
         }, goals.Count);
     }
@@ -439,8 +506,14 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
                     next = s.Next is { } n
                         ? new
                         {
-                            date = n.Date, payment = n.Payment, interest = n.Interest, capital = n.Principal,
-                            commission = n.Fee, stampDuty = n.StampDuty, insurance = n.Insurance, total = n.Total,
+                            date = n.Date,
+                            payment = n.Payment,
+                            interest = n.Interest,
+                            capital = n.Principal,
+                            commission = n.Fee,
+                            stampDuty = n.StampDuty,
+                            insurance = n.Insurance,
+                            total = n.Total,
                         }
                         : null,
                     instalmentsPaid = s.InstalmentsPaid,
@@ -466,15 +539,26 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             currency = Currency.Base,
             months = annual.Months.Select(r => new
             {
-                month = r.Month.Period.ToString(), income = r.Month.Income, fixedExpenses = r.Month.FixedExpenses,
-                variableExpenses = r.Month.VariableExpenses, totalExpenses = r.Month.TotalExpenses,
-                invested = r.Month.Invested, saved = r.Month.Saved, netBalance = r.Month.NetBalance,
-                savingsRate = r.Month.SavingsRate, transactions = r.Month.TransactionCount,
+                month = r.Month.Period.ToString(),
+                income = r.Month.Income,
+                fixedExpenses = r.Month.FixedExpenses,
+                variableExpenses = r.Month.VariableExpenses,
+                totalExpenses = r.Month.TotalExpenses,
+                invested = r.Month.Invested,
+                saved = r.Month.Saved,
+                netBalance = r.Month.NetBalance,
+                savingsRate = r.Month.SavingsRate,
+                transactions = r.Month.TransactionCount,
             }),
             totals = new
             {
-                income = t.Income, totalExpenses = t.TotalExpenses, fixedExpenses = t.FixedExpenses,
-                variableExpenses = t.VariableExpenses, invested = t.Invested, saved = t.Saved, netBalance = t.NetBalance,
+                income = t.Income,
+                totalExpenses = t.TotalExpenses,
+                fixedExpenses = t.FixedExpenses,
+                variableExpenses = t.VariableExpenses,
+                invested = t.Invested,
+                saved = t.Saved,
+                netBalance = t.NetBalance,
                 incomeWeightedSavingsRate = t.WeightedSavingsRate,
             },
         }, 12);
@@ -543,22 +627,37 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         }
 
         var rows = await (from t in query
-                join c in finance.Categories on t.CategoryId equals c.Id into cs
-                from c in cs.DefaultIfEmpty()
-                join a in finance.Accounts on t.AccountId equals a.Id
-                join ca in finance.Accounts on t.CounterAccountId equals ca.Id into cas
-                from ca in cas.DefaultIfEmpty()
-                orderby t.OccurredOn descending, t.CreatedAtUtc descending
-                select new
-                {
-                    t.Id, t.Type, t.OccurredOn, t.OriginalAmount, t.OriginalCurrency, t.BaseAmount, t.IsRefund,
-                    Category = c == null ? null : c.Name, t.Nature, t.Description, t.Notes,
-                    Account = a.Institution ?? a.Name, Counter = ca == null ? null : ca.Institution ?? ca.Name,
-                    t.Source, t.AssetKind, t.AssetSymbol, t.AssetName, t.AssetQuantity, Splits = (from sp in t.Splits
-                        join sc in finance.Categories on sp.CategoryId equals sc.Id
-                        orderby sp.Position
-                        select new SplitRow(sc.Name, sp.OriginalAmount)).ToList(),
-                })
+                          join c in finance.Categories on t.CategoryId equals c.Id into cs
+                          from c in cs.DefaultIfEmpty()
+                          join a in finance.Accounts on t.AccountId equals a.Id
+                          join ca in finance.Accounts on t.CounterAccountId equals ca.Id into cas
+                          from ca in cas.DefaultIfEmpty()
+                          orderby t.OccurredOn descending, t.CreatedAtUtc descending
+                          select new
+                          {
+                              t.Id,
+                              t.Type,
+                              t.OccurredOn,
+                              t.OriginalAmount,
+                              t.OriginalCurrency,
+                              t.BaseAmount,
+                              t.IsRefund,
+                              Category = c == null ? null : c.Name,
+                              t.Nature,
+                              t.Description,
+                              t.Notes,
+                              Account = a.Institution ?? a.Name,
+                              Counter = ca == null ? null : ca.Institution ?? ca.Name,
+                              t.Source,
+                              t.AssetKind,
+                              t.AssetSymbol,
+                              t.AssetName,
+                              t.AssetQuantity,
+                              Splits = (from sp in t.Splits
+                                        join sc in finance.Categories on sp.CategoryId equals sc.Id
+                                        orderby sp.Position
+                                        select new SplitRow(sc.Name, sp.OriginalAmount)).ToList(),
+                          })
             .Take(limit).ToListAsync(ct);
 
         var withAccount = ctx.Has(AiScopes.RawTransactions);
@@ -623,7 +722,10 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             changeOverRange = monthEnds.Count > 1 ? monthEnds[^1].NetWorth - monthEnds[0].NetWorth : (decimal?)null,
             monthEnds = monthEnds.Select(p => new
             {
-                month = $"{p.Date:yyyy-MM}", date = p.Date, netWorth = p.NetWorth, assets = p.Assets,
+                month = $"{p.Date:yyyy-MM}",
+                date = p.Date,
+                netWorth = p.NetWorth,
+                assets = p.Assets,
                 liabilities = p.Liabilities,
             }),
         }, monthEnds.Count);
@@ -717,15 +819,23 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             .OrderBy(r => r.NextDueOn).Take(100).ToListAsync(ct);
         var categories = await finance.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var pending = await (from e in finance.ExpectedTransactions.AsNoTracking()
-                join r in finance.RecurringTransactions on e.RecurringTransactionId equals r.Id
-                where e.Status == ExpectedStatus.Pending && e.DueOn <= horizon
-                orderby e.DueOn
-                select new { ExpectedId = e.Id, RecurringId = r.Id, r.Name, r.Type, e.DueOn, e.Amount, e.Currency })
+                             join r in finance.RecurringTransactions on e.RecurringTransactionId equals r.Id
+                             where e.Status == ExpectedStatus.Pending && e.DueOn <= horizon
+                             orderby e.DueOn
+                             select new { ExpectedId = e.Id, RecurringId = r.Id, r.Name, r.Type, e.DueOn, e.Amount, e.Currency, Template = r })
             .Take(100).ToListAsync(ct);
         var factors = await fx.EurPerUnitAsync(templates.Select(t => t.Currency).Concat(pending.Select(p => p.Currency)),
             ctx.Today, ct);
         decimal Eur(decimal amount, string currency) =>
             currency == Currency.Base ? amount : decimal.Round(amount * factors.GetValueOrDefault(currency), 2);
+        var wait = await BankWait.LoadAsync(finance, bankFeeds, ct);
+        string StatusOf(Guid id, RecurringTransaction template, DateOnly dueOn) =>
+            ExpectedStates.Of(id, template, dueOn, wait, ctx.Today) switch
+            {
+                ExpectedState.WaitingForBank => "waiting_for_bank_movement",
+                ExpectedState.NotSeen => "not_seen_at_bank",
+                _ => "awaiting_confirmation",
+            };
 
         var active = templates.Where(r => r.IsActive && (r.EndOn is null || r.EndOn >= ctx.Today)).ToList();
         decimal MonthlyEur(IEnumerable<RecurringTransaction> items) =>
@@ -769,7 +879,7 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         var scheduled = active
             .SelectMany(r => r.TakeDueOccurrences(horizon).Where(d => !proposed.Contains((r.Id, d)))
                 .Select(d => new { ExpectedId = (Guid?)null, r.Name, r.Type, DueOn = d, r.Amount, r.Currency, Status = "scheduled" }));
-        var upcoming = pending.Select(p => new { ExpectedId = (Guid?)p.ExpectedId, p.Name, p.Type, p.DueOn, p.Amount, p.Currency, Status = "awaiting_confirmation" })
+        var upcoming = pending.Select(p => new { ExpectedId = (Guid?)p.ExpectedId, p.Name, p.Type, p.DueOn, p.Amount, p.Currency, Status = StatusOf(p.ExpectedId, p.Template, p.DueOn) })
             .Concat(scheduled)
             .OrderBy(u => u.DueOn)
             .Take(60)
@@ -860,10 +970,10 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         }
 
         var rows = await (from s in finance.Transactions.AsNoTracking()
-                where s.SharedFromId != null && expenseIds.Contains(s.SharedFromId.Value)
-                join p in finance.Accounts on s.AccountId equals p.Id
-                orderby s.CreatedAtUtc
-                select new { ExpenseId = s.SharedFromId!.Value, PersonId = p.Id, p.Name, s.OriginalAmount })
+                          where s.SharedFromId != null && expenseIds.Contains(s.SharedFromId.Value)
+                          join p in finance.Accounts on s.AccountId equals p.Id
+                          orderby s.CreatedAtUtc
+                          select new { ExpenseId = s.SharedFromId!.Value, PersonId = p.Id, p.Name, s.OriginalAmount })
             .ToListAsync(ct);
         return rows.GroupBy(r => r.ExpenseId).ToDictionary(g => g.Key,
             g => g.Select(r => new ShareRow(r.PersonId, r.Name, r.OriginalAmount)).ToList());
@@ -899,7 +1009,10 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             totalValue = lines.Sum(l => l.Value),
             items = lines.Select(l => new
             {
-                assetClass = l.AssetClass.ToString(), value = l.Value, actualShare = l.Actual, targetShare = l.Target,
+                assetClass = l.AssetClass.ToString(),
+                value = l.Value,
+                actualShare = l.Actual,
+                targetShare = l.Target,
                 difference = l.Difference,
             }),
             note = "Shares are fractions of 1 (0.25 = 25%). Targets are set by the owner; null means no target.",
@@ -990,13 +1103,36 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
 
     private static readonly Dictionary<string, string> PortugueseAliases = new()
     {
-        ["restaurantes"] = "restaurants", ["supermercado"] = "groceries", ["habitação"] = "housing", ["habitacao"] = "housing",
-        ["transportes"] = "transport", ["combustível"] = "fuel", ["combustivel"] = "fuel", ["viagens"] = "travel",
-        ["lazer"] = "entertainment", ["subscrições"] = "subscriptions", ["subscricoes"] = "subscriptions", ["ginásio"] = "gym",
-        ["roupa"] = "clothing", ["saúde"] = "health", ["saude"] = "health", ["educação"] = "education", ["educacao"] = "education",
-        ["seguros"] = "insurance", ["impostos"] = "taxes", ["prendas"] = "gifts", ["eletricidade"] = "electricity",
-        ["alimentação"] = "food", ["alimentacao"] = "food", ["compras"] = "shopping", ["outro"] = "other",
-        ["salário"] = "salary", ["salario"] = "salary", ["prémio"] = "bonus", ["premio"] = "bonus", ["juros"] = "interest",
+        ["restaurantes"] = "restaurants",
+        ["supermercado"] = "groceries",
+        ["habitação"] = "housing",
+        ["habitacao"] = "housing",
+        ["transportes"] = "transport",
+        ["combustível"] = "fuel",
+        ["combustivel"] = "fuel",
+        ["viagens"] = "travel",
+        ["lazer"] = "entertainment",
+        ["subscrições"] = "subscriptions",
+        ["subscricoes"] = "subscriptions",
+        ["ginásio"] = "gym",
+        ["roupa"] = "clothing",
+        ["saúde"] = "health",
+        ["saude"] = "health",
+        ["educação"] = "education",
+        ["educacao"] = "education",
+        ["seguros"] = "insurance",
+        ["impostos"] = "taxes",
+        ["prendas"] = "gifts",
+        ["eletricidade"] = "electricity",
+        ["alimentação"] = "food",
+        ["alimentacao"] = "food",
+        ["compras"] = "shopping",
+        ["outro"] = "other",
+        ["salário"] = "salary",
+        ["salario"] = "salary",
+        ["prémio"] = "bonus",
+        ["premio"] = "bonus",
+        ["juros"] = "interest",
         ["dividendos"] = "dividends",
     };
 }

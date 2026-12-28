@@ -1,10 +1,11 @@
-using FluentValidation;
 using Finance.Application.Abstractions;
 using Finance.Application.Http;
+using Finance.Application.Inbox;
 using Finance.Application.Transactions;
 using Finance.Domain.Categories;
 using Finance.Domain.Recurring;
 using Finance.Domain.Transactions;
+using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -109,7 +110,9 @@ public sealed record ExpectedDto(
     ExpectedStatus Status,
     Guid? TransactionId,
     // A split template's lines scaled to this occurrence's amount; empty when not split.
-    IReadOnlyList<RecurringSplitDto>? Splits = null);
+    IReadOnlyList<RecurringSplitDto>? Splits = null,
+    ExpectedState State = ExpectedState.ToConfirm,
+    DateOnly? BankLastReadOn = null);
 
 /// <summary>Optional overrides when confirming: the real amount/date often differ slightly from the template.</summary>
 public sealed record ConfirmExpectedRequest(decimal? Amount, DateOnly? OccurredOn, Guid? AccountId, decimal? FxRate,
@@ -122,6 +125,8 @@ public static class RecurringEndpoints
 
     public static readonly Error NotFound = Error.NotFound("Recurring.NotFound", "Recurring transaction not found.");
     public static readonly Error ExpectedNotFound = Error.NotFound("Expected.NotFound", "Expected transaction not found.");
+    public static readonly Error WaitsForBank = Error.Conflict("Expected.WaitsForBank",
+        "The bank brings this movement to the inbox: confirm it there. It can be recorded by hand if it does not arrive.");
     public static readonly Error AlreadyResolved = Error.Conflict("Expected.Resolved", "Already confirmed or skipped.");
 
     public static void MapRecurring(this IEndpointRouteBuilder app)
@@ -178,8 +183,10 @@ public static class RecurringEndpoints
 
         var expected = app.MapGroup("/expected").WithTags("Recurring");
 
-        expected.MapGet("/", async (IFinanceDb db, ExpectedStatus? status, CancellationToken ct) =>
+        expected.MapGet("/", async (IFinanceDb db, IBankFeeds bankFeeds, RecurringProposer proposer,
+            ExpectedStatus? status, CancellationToken ct) =>
         {
+            var wait = await BankWait.LoadAsync(db, bankFeeds, ct);
             var wanted = status ?? ExpectedStatus.Pending;
             var query =
                 from e in db.ExpectedTransactions.AsNoTracking()
@@ -191,12 +198,16 @@ public static class RecurringEndpoints
             return Results.Ok(rows.Select(x => new ExpectedDto(x.e.Id, x.r.Id, x.r.Name, x.r.Type, x.e.DueOn,
                 x.e.Amount, x.e.Currency, x.e.Status, x.e.TransactionId,
                 x.r.SplitLinesFor(x.e.Amount)?.Select(l => new RecurringSplitDto(l.CategoryId, l.Amount, l.Note))
-                    .ToList())));
+                    .ToList(),
+                x.e.Status == ExpectedStatus.Pending
+                    ? ExpectedStates.Of(x.e.Id, x.r, x.e.DueOn, wait, proposer.Today)
+                    : ExpectedState.ToConfirm,
+                ExpectedStates.Feed(x.r, wait.Feeds)?.LastReadOn)));
         });
 
         expected.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmExpectedRequest? req, IFinanceDb db,
-                TimeProvider clock, CancellationToken ct) =>
-            (await RecurringCommands.ConfirmAsync(db, id, req, clock.GetUtcNow(), ct))
+                IBankFeeds feeds, TimeProvider clock, CancellationToken ct) =>
+            (await RecurringCommands.ConfirmAsync(db, feeds, id, req, clock.GetUtcNow(), ct))
             .ToHttp(t => Results.Ok(new { TransactionId = t.Id })));
 
         expected.MapPost("/{id:guid}/skip", async (Guid id, IFinanceDb db, TimeProvider clock, CancellationToken ct) =>

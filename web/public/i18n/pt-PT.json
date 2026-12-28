@@ -1532,7 +1532,9 @@
    "recurring": "Recorrentes por confirmar",
    "upcoming": "A seguir",
    "loans": "Prestações de empréstimos",
-   "bank": "Movimentos bancários"
+   "bank": "Movimentos bancários",
+   "waiting": "À espera do banco",
+   "notSeen": "Não visto no banco"
   },
   "instalment": "Prestação {{number}}",
   "subtitle": "Tudo o que espera pela sua decisão, num só lugar. Os movimentos bancários e os recorrentes só contam depois de os confirmar.",
@@ -1586,7 +1588,49 @@
    "restored": "Movimento de volta à caixa de entrada",
    "unlinked": "Associação desfeita: o movimento voltou à caixa de entrada"
   },
-  "rules": "Regras"
+  "rules": "Regras",
+  "waitingHint": "O banco traz estes movimentos. Confirme-os aqui quando chegarem.",
+  "notSeenHint": "O movimento não chegou a tempo. Registe-o à mão se pagou ou recebeu de outra forma.",
+  "bankLastRead": "Última leitura do banco a {{date}}",
+  "bankNeverRead": "O banco ainda não foi lido",
+  "recordByHand": "Registar à mão",
+  "change": "Alterar",
+  "needsChoice": "Pode ser mais do que uma coisa. Qual é?",
+  "match": {
+   "month": "{{name}} de {{month}}",
+   "day": "{{name}}, previsto para {{date}}",
+   "personIn": "Pagamento de {{name}}",
+   "personOut": "Pagamento a {{name}}",
+   "recorded": "Já registado",
+   "recordedHint": "Ao confirmar, fica associado ao que registou à mão. Nada é registado duas vezes.",
+   "same": "Valor igual ao previsto",
+   "expected": "Previsto {{amount}}",
+   "difference": "Diferença {{amount}}",
+   "within": "dentro da sua tolerância de ±{{percent}}%",
+   "due": "Previsto para {{date}}",
+   "now": "Agora",
+   "after": "Depois disto",
+   "owesYou": "deve-lhe {{amount}}",
+   "youOwe": "deve {{amount}} a esta pessoa",
+   "settled": "saldado"
+  },
+  "file": {
+   "title": "Registar como",
+   "pick": "Escolha o que é",
+   "entry": "Recorrente",
+   "person": "Pagamento com uma pessoa",
+   "plainIn": "Rendimento",
+   "plainOut": "Despesa",
+   "refund": "Reembolso",
+   "transfer": "Transferência entre as suas contas",
+   "pickEntry": "Escolha o recorrente",
+   "pickPerson": "Escolha a pessoa",
+   "pickAccount": "Escolha a conta",
+   "noEntries": "Nenhum recorrente está à espera nesta conta.",
+   "noPeople": "Adicione pessoas em Partilhas para acertar contas aqui.",
+   "loading": "A carregar as opções…",
+   "confirm": "Confirmar assim"
+  }
  },
  "rules": {
   "title": "Regras de categorias",
@@ -1609,6 +1653,15 @@
    "privacy": "Desligado por omissão. Quando ligado, os movimentos que nenhuma regra cobre são enviados ao modelo de IA do assistente para escolher uma das suas categorias. Recebe apenas a descrição de cada movimento, se o dinheiro saiu ou entrou e os nomes das suas categorias: nunca contas, IBAN, montantes ou datas. Deixa de funcionar quando o assistente é desligado em Acesso de IA.",
    "on": "Sugestões da IA ligadas",
    "off": "Sugestões da IA desligadas"
+  },
+  "matching": {
+   "title": "Reconhecer recorrentes",
+   "hint": "Um movimento é sugerido como ordenado, renda ou outro recorrente quando o valor e o dia estão a esta distância do previsto.",
+   "tolerance": "Tolerância no valor (%)",
+   "window": "Dias antes ou depois",
+   "toleranceError": "Entre 0 e 50.",
+   "windowError": "Um número inteiro de 0 a 7.",
+   "saved": "Guardado. A caixa de entrada passa a usar estes valores."
   }
  },
  "banks": {
@@ -1751,5 +1804,10 @@
     }
    }
   }
+ },
+ "bankFed": {
+  "notice": "Um banco alimenta esta conta, por isso este movimento também vai chegar à Caixa de entrada.",
+  "detail": "Pode guardar na mesma: uma correspondência exata até 3 dias é associada em vez de registada duas vezes.",
+  "link": "Abrir a Caixa de entrada"
  }
 }

@@ -49,6 +49,7 @@ import {
   InboxConfirmRequest,
   InboxItem,
   InboxList,
+  InboxOptions,
   InboxSettings,
   MapBankAccountRequest,
   InstrumentProvider,
@@ -91,6 +92,11 @@ export class Api {
   // Accounts
   accounts = (includeArchived = false) =>
     this.http.get<Account[]>('/api/accounts', { params: { includeArchived } });
+  /** Every account a rule can point to: archived ones and the people the owner shares with too. */
+  accountsAndPeople = () =>
+    this.http.get<Account[]>('/api/accounts', {
+      params: { includeArchived: true, includePeople: true },
+    });
   createAccount = (body: unknown) => this.http.post<{ id: string }>('/api/accounts', body);
   updateAccount = (id: string, body: unknown) => this.http.put<void>(`/api/accounts/${id}`, body);
   /** Books the difference between the bank's balance and the records as a balance adjustment. */
@@ -214,6 +220,7 @@ export class Api {
   /** Confirms every waiting item that has a suggestion and no duplicate flag. */
   confirmAllInbox = () =>
     this.http.post<{ confirmed: number; skipped: number }>('/api/inbox/confirm-all', {});
+  inboxOptions = (id: string) => this.http.get<InboxOptions>(`/api/inbox/${id}/options`);
   linkInboxItem = (id: string, transactionId: string) =>
     this.http.post<void>(`/api/inbox/${id}/link`, { transactionId });
   ignoreInboxItem = (id: string) => this.http.post<void>(`/api/inbox/${id}/ignore`, {});
@@ -224,7 +231,8 @@ export class Api {
     this.http.put<void>(`/api/inbox/rules/${id}`, body);
   deleteInboxRule = (id: string) => this.http.delete<void>(`/api/inbox/rules/${id}`);
   inboxSettings = () => this.http.get<InboxSettings>('/api/inbox/settings');
-  updateInboxSettings = (body: InboxSettings) => this.http.put<void>('/api/inbox/settings', body);
+  updateInboxSettings = (body: Partial<InboxSettings>) =>
+    this.http.put<void>('/api/inbox/settings', body);
 
   // Recurring
   recurring = () => this.http.get<Recurring[]>('/api/recurring');

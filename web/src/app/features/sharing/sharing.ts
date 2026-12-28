@@ -14,6 +14,7 @@ import { DayPipe, MoneyPipe, today } from '../../core/format';
 import { SharedPerson } from '../../core/models';
 import { liveResource } from '../../core/resource';
 import { Toasts } from '../../core/toast';
+import { BankFedNoticeComponent } from '../../shared/bank-fed-notice';
 import { DateFieldComponent } from '../../shared/date-field';
 import { EmptyStateComponent } from '../../shared/empty-state';
 import { APP_ICONS, PAGE_ICONS } from '../../shared/icons';
@@ -38,6 +39,7 @@ import { categoryLabel } from '../../shared/category-label';
     HlmInputImports,
     MoneyPipe,
     DayPipe,
+    BankFedNoticeComponent,
     DateFieldComponent,
     EmptyStateComponent,
     ModalComponent,
@@ -389,6 +391,9 @@ import { categoryLabel } from '../../shared/category-label';
         <p class="text-muted-foreground text-xs">
           {{ (settleAccount() ? 'sharing.settleHint' : 'sharing.settleOutsideHint') | translate }}
         </p>
+        @if (settlesOnFedAccount()) {
+          <app-bank-fed-notice (followed)="settling.set(null)" />
+        }
         <app-form-alert [message]="fsSettle.message()" />
         <div class="flex justify-end gap-2">
           <button type="button" hlmBtn variant="outline" (click)="settling.set(null)">
@@ -508,6 +513,10 @@ export class SharingComponent {
   protected readonly settleAmount = signal('');
   protected readonly settleOn = signal(today());
   protected readonly settleAccount = signal<string | null>(null);
+
+  protected readonly settlesOnFedAccount = computed(() =>
+    (this.accounts.value() ?? []).some((a) => a.fedByBank && a.id === this.settleAccount()),
+  );
 
   /** Someone who paid for the owner: an expense of the owner's, paid from that person's account. */
   protected readonly paidForMe = signal<SharedPerson | null>(null);

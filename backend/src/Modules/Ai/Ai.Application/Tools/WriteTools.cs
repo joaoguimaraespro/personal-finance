@@ -2,7 +2,6 @@ using System.Globalization;
 using Ai.Application.Domain;
 using Ai.Application.Gateway;
 using Ai.Contracts;
-using FluentValidation;
 using Finance.Application.Abstractions;
 using Finance.Application.Budgets;
 using Finance.Application.Goals;
@@ -15,6 +14,7 @@ using Finance.Domain.Budgets;
 using Finance.Domain.Categories;
 using Finance.Domain.Recurring;
 using Finance.Domain.Transactions;
+using FluentValidation;
 using Investments.Application;
 using Investments.Application.Abstractions;
 using Investments.Application.Fx;
@@ -50,7 +50,8 @@ public sealed class WriteTools(
     IValidator<RecurringRequest> recurringValidator,
     IValidator<GoalRequest> goalValidator,
     IValidator<UpdateManualHoldingRequest> holdingValidator,
-    IValidator<RewardRequest> rewardValidator)
+    IValidator<RewardRequest> rewardValidator,
+    IBankFeeds bankFeeds)
 {
     private const decimal MaxAmount = 100_000_000m;
 
@@ -142,7 +143,7 @@ public sealed class WriteTools(
         var created = Ok(await TransactionCommands.CreateAsync(finance, interest, request.ToDraft(), DataSource.Manual, ct));
         var after = TransactionSnapshot(created, categoryName);
         return new(Result(created.Id, "transaction",
-            $"Created {TypeName(type)} of {Money(amount, account.Currency)} on {Day(date)}{(categoryName is null ? "" : $" in {categoryName}")}.",
+            $"Created {TypeName(type)} of {Money(amount, account.Currency)} on {Day(date)}{(categoryName is null ? "" : $" in {categoryName}")}.{await BankNoteAsync(ct, accountId, toAccountId)}",
             new { description = UntrustedText.From(description) }), created.Id, null, after);
     }
 
@@ -278,7 +279,7 @@ public sealed class WriteTools(
         await WritableAccountAsync(template.AccountId, "the recurring item's account", ct);
         var on = date ?? item.DueOn;
         var fxRate = await FxRateAsync(template.Currency, on, ct);
-        var transaction = Ok(await RecurringCommands.ConfirmAsync(finance, id,
+        var transaction = Ok(await RecurringCommands.ConfirmAsync(finance, bankFeeds, id,
             new ConfirmExpectedRequest(amount, date, null, fxRate, null), ctx.Now, ct));
         return new(Result(transaction.Id, "transaction",
             $"Confirmed the recurring item due {Day(item.DueOn)}: {TypeName(transaction.Type)} of {Money(transaction.OriginalAmount, transaction.OriginalCurrency)} on {Day(transaction.OccurredOn)}.",
@@ -674,13 +675,23 @@ public sealed class WriteTools(
 
         var created = Ok(await SharingEndpoints.SettleAsync(finance, interest, personId,
             new SettleRequest(direction, accountId, amount, date, description), ct));
+        var bankNote = await BankNoteAsync(ct, accountId);
         var where = accountId is null ? "outside the app's accounts" : direction == "received" ? "into the account" : "from the account";
         return new(Result(created.Id, "transaction",
             direction == "received"
-                ? $"Recorded {Money(amount, person.Currency)} received from the person on {Day(date)}, {where}."
-                : $"Recorded {Money(amount, person.Currency)} paid to the person on {Day(date)}, {where}.",
+                ? $"Recorded {Money(amount, person.Currency)} received from the person on {Day(date)}, {where}.{bankNote}"
+                : $"Recorded {Money(amount, person.Currency)} paid to the person on {Day(date)}, {where}.{bankNote}",
             new { description = UntrustedText.From(created.Description) }),
             created.Id, null, TransactionSnapshot(created, null));
+    }
+
+    /// <summary>Says that the bank will bring the same movement too, when it feeds one of the accounts; else empty.</summary>
+    private async Task<string> BankNoteAsync(CancellationToken ct, params Guid?[] accountIds)
+    {
+        var feeds = await bankFeeds.GetAsync(ct);
+        return accountIds.OfType<Guid>().Any(feeds.ContainsKey)
+            ? " This account is linked to a bank, which brings the same movement to the owner's inbox; there it is matched to this entry when the amount is the same and the days are close."
+            : "";
     }
 
     /// <summary>A person the owner shares costs with: it exists and is not archived.</summary>
@@ -841,8 +852,14 @@ public sealed class WriteTools(
 
     private static object TransactionSnapshot(Transaction t, string? category) => new
     {
-        type = TypeName(t.Type), date = t.OccurredOn, amount = t.OriginalAmount, currency = t.OriginalCurrency,
-        category, accountId = t.AccountId, toAccountId = t.CounterAccountId, description = t.Description,
+        type = TypeName(t.Type),
+        date = t.OccurredOn,
+        amount = t.OriginalAmount,
+        currency = t.OriginalCurrency,
+        category,
+        accountId = t.AccountId,
+        toAccountId = t.CounterAccountId,
+        description = t.Description,
         splits = t.IsSplit ? t.Splits.OrderBy(sp => sp.Position).Select(sp => new { categoryId = sp.CategoryId, amount = sp.OriginalAmount }).ToList() : null,
     };
 
@@ -854,9 +871,17 @@ public sealed class WriteTools(
 
     private static object RecurringSnapshot(RecurringTransaction r, string? category) => new
     {
-        name = r.Name, type = TypeName(r.Type), amount = r.Amount, currency = r.Currency,
-        frequency = r.Frequency.ToString(), interval = r.Interval, dayOfMonth = r.DayOfMonth, startOn = r.StartOn,
-        endOn = r.EndOn, category, accountId = r.AccountId,
+        name = r.Name,
+        type = TypeName(r.Type),
+        amount = r.Amount,
+        currency = r.Currency,
+        frequency = r.Frequency.ToString(),
+        interval = r.Interval,
+        dayOfMonth = r.DayOfMonth,
+        startOn = r.StartOn,
+        endOn = r.EndOn,
+        category,
+        accountId = r.AccountId,
     };
 
     private static TransactionType TransactionTypeOf(string type) => type switch

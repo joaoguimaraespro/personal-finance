@@ -7,8 +7,8 @@ import { HlmInputImports } from '@spartan-ng/helm/input';
 import { Observable, firstValueFrom } from 'rxjs';
 import { Api } from '../../core/api';
 import { DataEvents } from '../../core/data-events';
-import { DayPipe, today } from '../../core/format';
-import { Expected } from '../../core/models';
+import { DayPipe, MoneyPipe, today } from '../../core/format';
+import { Expected, ExpectedState } from '../../core/models';
 import { liveResource } from '../../core/resource';
 import { Toasts } from '../../core/toast';
 import { APP_ICONS } from '../../shared/icons';
@@ -24,6 +24,7 @@ import { InboxLoadErrorComponent } from './inbox-load-error';
     HlmInputImports,
     TranslatePipe,
     DayPipe,
+    MoneyPipe,
     InboxLoadErrorComponent,
   ],
   providers: [APP_ICONS],
@@ -52,6 +53,55 @@ import { InboxLoadErrorComponent } from './inbox-load-error';
         </ul>
       </section>
     }
+    @if (notSeen().length) {
+      <section
+        data-section="recurring-not-seen"
+        class="card mb-6 border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/5"
+      >
+        <h2 class="card-title !text-amber-700 dark:!text-amber-300">
+          <ng-icon name="lucideSearch" class="!text-amber-600 dark:!text-amber-300" />{{
+            'inbox.sections.notSeen' | translate
+          }}
+        </h2>
+        <p class="text-muted-foreground -mt-2 mb-2 text-xs">
+          {{ 'inbox.notSeenHint' | translate }}
+        </p>
+        <ul class="divide-y divide-amber-100 dark:divide-amber-500/10">
+          @for (e of notSeen(); track e.id) {
+            <ng-container
+              [ngTemplateOutlet]="entry"
+              [ngTemplateOutletContext]="{ $implicit: e, variant: 'default' }"
+            />
+          }
+        </ul>
+      </section>
+    }
+    @if (waiting().length) {
+      <section data-section="recurring-waiting" class="card mb-6">
+        <h2 class="card-title !text-muted-foreground">
+          <ng-icon name="lucideHourglass" />{{ 'inbox.sections.waiting' | translate }}
+        </h2>
+        <p class="text-muted-foreground -mt-2 mb-2 text-xs">
+          {{ 'inbox.waitingHint' | translate }}
+        </p>
+        <ul class="divide-y">
+          @for (e of waiting(); track e.id) {
+            <li class="flex items-center gap-3 py-2.5" [attr.data-expected]="e.id">
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium" [title]="e.name">{{
+                  e.name
+                }}</span>
+                <span class="text-muted-foreground block text-xs">{{ e.dueOn | day }}</span>
+              </span>
+              <span class="num text-sm whitespace-nowrap">{{ e.amount | money: e.currency }}</span>
+              <button hlmBtn variant="outline" size="sm" [disabled]="busy()" (click)="skip(e)">
+                <ng-icon name="lucideSkipForward" />{{ 'recurring.skip' | translate }}
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
     @if (upcoming().length) {
       <section data-section="recurring-upcoming" class="card mb-6">
         <h2 class="card-title !text-muted-foreground">
@@ -72,7 +122,17 @@ import { InboxLoadErrorComponent } from './inbox-load-error';
       <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" [attr.data-expected]="e.id">
         <span class="min-w-0 basis-full sm:flex-1 sm:basis-0">
           <span class="block truncate text-sm font-medium" [title]="e.name">{{ e.name }}</span>
-          <span class="text-muted-foreground block text-xs">{{ e.dueOn | day }}</span>
+          <span class="text-muted-foreground block text-xs"
+            >{{ e.dueOn | day }}
+            @if (e.state === 'NotSeen') {
+              ·
+              {{
+                e.bankLastReadOn
+                  ? ('inbox.bankLastRead' | translate: { date: (e.bankLastReadOn | day) })
+                  : ('inbox.bankNeverRead' | translate)
+              }}
+            }
+          </span>
         </span>
         <input
           hlmInput
@@ -94,7 +154,9 @@ import { InboxLoadErrorComponent } from './inbox-load-error';
             [disabled]="busy()"
             (click)="confirm(e, amount.value)"
           >
-            <ng-icon name="lucideCheck" />{{ 'recurring.confirm' | translate }}
+            <ng-icon name="lucideCheck" />{{
+              (e.state === 'NotSeen' ? 'inbox.recordByHand' : 'recurring.confirm') | translate
+            }}
           </button>
         </div>
       </li>
@@ -113,13 +175,20 @@ export class InboxRecurringComponent {
     stream: () => this.api.expected(),
   });
   protected readonly due = computed(() =>
-    (this.expected.value() ?? []).filter((e) => e.dueOn <= today()),
+    this.inState('ToConfirm').filter((e) => e.dueOn <= today()),
   );
   protected readonly upcoming = computed(() =>
-    (this.expected.value() ?? []).filter((e) => e.dueOn > today()),
+    this.inState('ToConfirm').filter((e) => e.dueOn > today()),
   );
-  /** Loaded, with nothing due or coming up. */
+  /** The bank brings these: confirmed when their movement arrives. */
+  protected readonly waiting = computed(() => this.inState('WaitingForBank'));
+  protected readonly notSeen = computed(() => this.inState('NotSeen'));
+  /** Loaded, with nothing due, waiting or coming up. */
   readonly isEmpty = computed(() => this.expected.value()?.length === 0);
+
+  private inState(state: ExpectedState): Expected[] {
+    return (this.expected.value() ?? []).filter((e) => (e.state ?? 'ToConfirm') === state);
+  }
 
   protected confirm(e: Expected, amountText: string) {
     const amount = parseAmount(amountText) ?? e.amount;

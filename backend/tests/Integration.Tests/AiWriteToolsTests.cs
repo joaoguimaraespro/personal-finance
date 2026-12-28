@@ -65,14 +65,50 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
         .Where(e => e.GetProperty("clientName").GetString() == clientName).ToArray();
 
     [Fact]
+    public async Task On_an_account_a_bank_feeds_an_entry_is_recorded_with_a_note_and_an_expected_one_waits()
+    {
+        var owner = await factory.OwnerAsync();
+        var bank = await BankAsync(owner, "AI fed bank");
+        var typed = await BankAsync(owner, "AI typed bank");
+        await BankFeedSeed.FeedAsync(factory, bank);
+        var token = await TokenAsync(owner, "AI fed writer", ["transactions.write", "recurring.write"]);
+        object Transfer(Guid from, Guid to) =>
+            new { type = "transfer", date = Day, amount = 5m, account_id = from, to_account_id = to };
+
+        (await CallAsync(token, "create_transaction", Transfer(typed, bank))).Raw.ShouldContain("linked to a bank");
+        (await CallAsync(token, "create_transaction", Transfer(typed, await BankAsync(owner, "AI other bank")))).Raw
+            .ShouldNotContain("linked to a bank");
+
+        var recurring = await owner.CreateAsync("/api/recurring", new
+        {
+            name = "AI waits for bank",
+            type = "Expense",
+            amount = 9m,
+            accountId = bank,
+            frequency = "Yearly",
+            startOn = Today.ToString("yyyy-MM-dd"),
+            categoryId = SystemCatalog.CategoryId("subscriptions"),
+        });
+        var expected = (await owner.GetAsync<JsonElement[]>("/api/expected"))
+            .Single(e => e.GetProperty("recurringTransactionId").GetGuid() == recurring).GetProperty("id").GetGuid();
+        (await CallAsync(token, "confirm_expected", new { expected_id = expected })).Status
+            .ShouldBe(HttpStatusCode.Conflict);
+        (await CallAsync(token, "skip_expected", new { expected_id = expected })).Status.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Writes_need_a_write_scope_and_ids_are_shown_only_to_writers()
     {
         var owner = await factory.OwnerAsync();
         var bank = await BankAsync(owner, "AI scopes bank");
         await owner.CreateAsync("/api/transactions", new
         {
-            type = "Expense", occurredOn = Day, amount = 7.5m, accountId = bank,
-            categoryId = SystemCatalog.CategoryId("groceries"), description = "Scope probe",
+            type = "Expense",
+            occurredOn = Day,
+            amount = 7.5m,
+            accountId = bank,
+            categoryId = SystemCatalog.CategoryId("groceries"),
+            description = "Scope probe",
         });
         var reader = await TokenAsync(owner, "AI reader only", ["transactions.read", "accounts.balances.read"]);
         var writer = await TokenAsync(owner, "AI scoped writer", ["transactions.read", "accounts.balances.read", "transactions.write"]);
@@ -110,7 +146,12 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
 
         var (status, created, raw) = await CallAsync(token, "create_transaction", new
         {
-            type = "expense", date = Day, amount = 12.34m, account_id = bank, category = "groceries", description = "Lunch",
+            type = "expense",
+            date = Day,
+            amount = 12.34m,
+            account_id = bank,
+            category = "groceries",
+            description = "Lunch",
         });
         status.ShouldBe(HttpStatusCode.OK, raw);
         var id = IdOf(created);
@@ -195,7 +236,11 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
         var token = await TokenAsync(owner, "AI invalid writer", ["transactions.write"]);
         object Expense(object overrides) => Merge(new Dictionary<string, object?>
         {
-            ["type"] = "expense", ["date"] = Day, ["amount"] = 10m, ["account_id"] = bank, ["category"] = "groceries",
+            ["type"] = "expense",
+            ["date"] = Day,
+            ["amount"] = 10m,
+            ["account_id"] = bank,
+            ["category"] = "groceries",
         }, overrides);
 
         var cases = new (object Args, HttpStatusCode Status, string Message)[]
@@ -275,7 +320,11 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
         var old = await BankAsync(owner, "AI archived bank");
         var oldRow = await owner.CreateAsync("/api/transactions", new
         {
-            type = "Expense", occurredOn = Day, amount = 4m, accountId = old, categoryId = SystemCatalog.CategoryId("groceries"),
+            type = "Expense",
+            occurredOn = Day,
+            amount = 4m,
+            accountId = old,
+            categoryId = SystemCatalog.CategoryId("groceries"),
         });
         await ApiClient.EnsureAsync(await owner.PostAsync($"/api/accounts/{old}/archive", new { }));
         (await CallAsync(token, "update_transaction", new { transaction_id = oldRow, amount = 5m })).Status.ShouldBe(HttpStatusCode.Forbidden);
@@ -369,7 +418,13 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
             {
                 var (status, body, raw) = await CallAsync(token, "upsert_recurring", new
                 {
-                    name, type = "expense", amount = 30m, frequency = "monthly", account_id = bank, category = "gym", start_on = today,
+                    name,
+                    type = "expense",
+                    amount = 30m,
+                    frequency = "monthly",
+                    account_id = bank,
+                    category = "gym",
+                    start_on = today,
                 });
                 status.ShouldBe(HttpStatusCode.OK, raw);
                 created.Add(IdOf(body));
@@ -429,8 +484,13 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
             {
                 var args = new Dictionary<string, object>
                 {
-                    ["name"] = "AI gym every 15 days", ["type"] = "expense", ["amount"] = 30m, ["frequency"] = "daily",
-                    ["account_id"] = bank, ["category"] = "gym", ["start_on"] = start,
+                    ["name"] = "AI gym every 15 days",
+                    ["type"] = "expense",
+                    ["amount"] = 30m,
+                    ["frequency"] = "daily",
+                    ["account_id"] = bank,
+                    ["category"] = "gym",
+                    ["start_on"] = start,
                 };
                 foreach (var p in extra.GetType().GetProperties())
                 {
@@ -550,7 +610,12 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
         var token = await TokenAsync(owner, "AI holdings writer", ["holdings.write", "portfolio.positions.read", "networth.read"]);
         var holding = await owner.CreateAsync("/api/portfolio/manual", new
         {
-            coinId = "BTC", symbol = "BTC", name = "BTC", quantity = 0.1m, averagePrice = 20_000m, location = "AI write wallet",
+            coinId = "BTC",
+            symbol = "BTC",
+            name = "BTC",
+            quantity = 0.1m,
+            averagePrice = 20_000m,
+            location = "AI write wallet",
             heldSince = Today.AddDays(-10),
         });
         var asset = await owner.CreateAsync("/api/assets", new { name = "AI flat", kind = "RealEstate", value = 200_000m });
@@ -636,8 +701,12 @@ public sealed class AiWriteToolsTests(ApiFactory factory)
 
             var result = await client.CallToolAsync("create_transaction", new Dictionary<string, object?>
             {
-                ["type"] = "expense", ["date"] = Day, ["amount"] = 9.99m, ["account_id"] = bank.ToString(),
-                ["category"] = "groceries", ["description"] = "Via MCP",
+                ["type"] = "expense",
+                ["date"] = Day,
+                ["amount"] = 9.99m,
+                ["account_id"] = bank.ToString(),
+                ["category"] = "groceries",
+                ["description"] = "Via MCP",
             });
             result.IsError.ShouldNotBe(true);
             var text = string.Join("", result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(c => c.Text));

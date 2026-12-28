@@ -66,8 +66,9 @@ public static class CardPayments
                 : ResultHttp.Problem(BrokerMovementErrors.NotFound));
 
         group.MapPost("/{id:guid}/card-payment", async (Guid id, CardPaymentRequest req, IFinanceDb db,
-                InterestAccrualService interest, IBrokerDeposits deposits, TimeProvider clock, CancellationToken ct) =>
-            (await RecordAsync(db, interest, deposits, id, req, clock.GetUtcNow(), ct))
+                InterestAccrualService interest, IBrokerDeposits deposits, IBankFeeds feeds, TimeProvider clock,
+                CancellationToken ct) =>
+            (await RecordAsync(db, interest, deposits, feeds, id, req, clock.GetUtcNow(), ct))
             .ToHttp(t => Results.Ok(new { t.Id })));
     }
 
@@ -102,7 +103,12 @@ public static class CardPayments
                       t.BaseAmount >= low && t.BaseAmount <= high
                 select new
                 {
-                    t.Id, t.OccurredOn, t.Description, t.CategoryId, t.BaseAmount, Account = a.Name,
+                    t.Id,
+                    t.OccurredOn,
+                    t.Description,
+                    t.CategoryId,
+                    t.BaseAmount,
+                    Account = a.Name,
                     Recurring = t.ExpectedTransactionId != null,
                     Shared = db.Transactions.Any(s => s.SharedFromId == t.Id),
                 })
@@ -124,7 +130,7 @@ public static class CardPayments
     }
 
     public static async Task<Result<Transaction>> RecordAsync(IFinanceDb db, InterestAccrualService interest,
-        IBrokerDeposits deposits, Guid id, CardPaymentRequest req, DateTimeOffset now, CancellationToken ct)
+        IBrokerDeposits deposits, IBankFeeds feeds, Guid id, CardPaymentRequest req, DateTimeOffset now, CancellationToken ct)
     {
         var movement = await deposits.FindAsync(id, ct);
         if (movement is null)
@@ -164,7 +170,7 @@ public static class CardPayments
                 return CardPaymentErrors.AmountMismatch;
             }
 
-            result = await RecurringCommands.ConfirmAsync(db, expected,
+            result = await RecurringCommands.ConfirmAsync(db, feeds, expected,
                 new ConfirmExpectedRequest(null, movement.OccurredOn, movement.AccountId, null, null), now, ct,
                 cardPayment: true);
         }

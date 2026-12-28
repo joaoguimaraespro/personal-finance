@@ -121,6 +121,19 @@ public sealed class SuggestionTests
             .ShouldBe(new InboxSuggestion(TransactionType.Transfer, null, Savings, SuggestionSource.Rule));
 
     [Fact]
+    public void A_rule_that_points_to_a_person_suggests_the_plain_type()
+    {
+        var person = Guid.NewGuid();
+        var rule = Rule("PESSOA EXEMPLO", TransactionType.Transfer, null, person);
+        InboxSuggestion With(MovementDirection direction) => Suggestions.For(Movement(direction, "PESSOA EXEMPLO"), null,
+            new Dictionary<string, CategoryRule> { [rule.MerchantKey] = rule }, Active, new Dictionary<string, Guid>(),
+            new HashSet<Guid> { person });
+
+        With(MovementDirection.In).ShouldBe(new InboxSuggestion(TransactionType.Income, null, null, SuggestionSource.None));
+        With(MovementDirection.Out).ShouldBe(new InboxSuggestion(TransactionType.Expense, null, null, SuggestionSource.None));
+    }
+
+    [Fact]
     public void Suggest_stores_the_suggestion_on_the_movement()
     {
         var m = Movement(MovementDirection.Out);

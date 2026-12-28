@@ -95,13 +95,22 @@ describe('RulesComponent', () => {
   };
 
   const respondSettings = (aiSuggestionsEnabled = false) =>
-    http.expectOne('/api/inbox/settings').flush({ aiSuggestionsEnabled });
+    http
+      .expectOne('/api/inbox/settings')
+      .flush({ aiSuggestionsEnabled, amountTolerancePercent: 12.5, matchWindowDays: 5 });
+
+  const respondAccounts = () => {
+    const req = http.expectOne((r) => r.url === '/api/accounts');
+    expect(req.request.params.get('includePeople')).toBe('true');
+    req.flush([{ id: 'p-1', name: 'Pessoa Exemplo', kind: 'Person', archived: true }]);
+  };
 
   async function open(list: CategoryRule[] = rules, aiSuggestionsEnabled = false) {
     fixture = TestBed.createComponent(RulesComponent);
     await settle();
     http.expectOne((r) => r.url === '/api/categories').flush(categories);
     respondSettings(aiSuggestionsEnabled);
+    respondAccounts();
     await respondRules(list);
   }
 
@@ -230,6 +239,7 @@ describe('RulesComponent', () => {
     await settle();
     http.expectOne((r) => r.url === '/api/categories').flush(categories);
     respondSettings();
+    respondAccounts();
     await settle();
     http.expectOne('/api/inbox/rules').flush(null, { status: 500, statusText: 'Server Error' });
     await settle();
@@ -237,6 +247,61 @@ describe('RulesComponent', () => {
     button(null, 'inbox.retry').click();
     await respondRules(rules);
     expect(row('r-1')).not.toBeNull();
+  });
+
+  it('names the person a rule points to', async () => {
+    await open([
+      rule('r-3', { type: 'Transfer', categoryId: null, nature: null, counterAccountId: 'p-1' }),
+    ]);
+
+    expect(row('r-3')?.textContent).toContain('Pessoa Exemplo');
+  });
+
+  describe('recognising recurring entries', () => {
+    const field = (id: string) => {
+      const input = el().querySelector<HTMLInputElement>(`#${id}`);
+      if (!input) throw new Error(`No ${id}`);
+      return input;
+    };
+    const type = async (id: string, value: string) => {
+      field(id).value = value;
+      field(id).dispatchEvent(new Event('input'));
+      await settle();
+    };
+    const save = () =>
+      button(el().querySelector('[data-testid="inbox-matching-settings"]'), 'common.save');
+
+    it('shows the values in use and saves new ones, leaving the AI switch alone', async () => {
+      await open(rules, true);
+      expect(field('inbox-tolerance').value).toBe('12,5');
+      expect(field('inbox-window').value).toBe('5');
+
+      await type('inbox-tolerance', '7,5');
+      await type('inbox-window', '0');
+      save().click();
+      await settle();
+
+      const req = http.expectOne('/api/inbox/settings');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ amountTolerancePercent: 7.5, matchWindowDays: 0 });
+      req.flush(null);
+      await respondRules(rules);
+      expect(aiToggle()?.checked).toBe(true);
+    });
+
+    it.each([
+      ['inbox-tolerance', '50,1', 'rules.matching.toleranceError'],
+      ['inbox-tolerance', '', 'rules.matching.toleranceError'],
+      ['inbox-window', '8', 'rules.matching.windowError'],
+      ['inbox-window', '2,5', 'rules.matching.windowError'],
+    ])('refuses %s = "%s"', async (id, value, error) => {
+      await open();
+
+      await type(id, value);
+
+      expect(el().textContent).toContain(error);
+      expect(save().disabled).toBe(true);
+    });
   });
 
   it('shows AI suggestions off by default with the privacy note', async () => {

@@ -47,16 +47,34 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
             {
                 accounts = await finance.Accounts.AsNoTracking().Select(a => new
                 {
-                    a.Id, a.Name, a.Kind, a.Currency, a.OpeningBalance, a.OpeningBalanceOn, a.Institution,
-                    a.Identifier, archived = a.ArchivedAtUtc != null, a.ArchivedAtUtc, a.IsTemporary,
-                    a.InterestPayout, a.AllocationBucketId,
+                    a.Id,
+                    a.Name,
+                    a.Kind,
+                    a.Currency,
+                    a.OpeningBalance,
+                    a.OpeningBalanceOn,
+                    a.Institution,
+                    a.Identifier,
+                    archived = a.ArchivedAtUtc != null,
+                    a.ArchivedAtUtc,
+                    a.IsTemporary,
+                    a.InterestPayout,
+                    a.AllocationBucketId,
                 }).ToListAsync(ct),
                 interestRates = await finance.InterestRates.AsNoTracking().OrderBy(r => r.EffectiveFrom)
                     .Select(r => new { r.AccountId, r.EffectiveFrom, r.AnnualRatePercent, r.WithholdingPercent })
                     .ToListAsync(ct),
                 categories = await finance.Categories.AsNoTracking().Select(c => new
                 {
-                    c.Id, c.Key, c.Name, c.Type, c.DefaultNature, c.ParentId, c.IsSystem, c.Color, c.Icon,
+                    c.Id,
+                    c.Key,
+                    c.Name,
+                    c.Type,
+                    c.DefaultNature,
+                    c.ParentId,
+                    c.IsSystem,
+                    c.Color,
+                    c.Icon,
                     archived = c.ArchivedAtUtc != null,
                 }).ToListAsync(ct),
                 buckets = await finance.Buckets.AsNoTracking().Select(b => new { b.Id, b.Key, b.Name, b.Group, b.IsSystem }).ToListAsync(ct),
@@ -64,28 +82,75 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                 transactions = (await finance.Transactions.AsNoTracking()
                     .Where(t => t.Source != DataSource.InterestEstimate)
                     .OrderBy(t => t.OccurredOn).ToListAsync(ct)).Select(t => new
-                {
-                    t.Id, t.Type, t.OccurredOn, t.OccurredAtUtc, t.TimeZone, t.AccountId, t.CounterAccountId, t.CategoryId,
-                    t.Nature, t.BucketId, t.GoalId, t.OriginalAmount, t.OriginalCurrency, t.FxRate, t.BaseAmount, t.IsRefund,
-                    t.BaseCurrency, t.Description, t.Notes, t.Source, t.ExternalId, t.CreatedAtUtc, t.UpdatedAtUtc,
-                    t.FromOutside, t.RaisesBalance,
-                    t.AssetKind, t.AssetSymbol, t.AssetName, t.AssetIsin, t.AssetQuantity, t.AssetUnitPrice,
-                    t.AssetPriceSource,
-                    // A person's share of a shared expense: the expense it belongs to (ADR-0011).
-                    t.SharedFromId,
-                    // Category lines of a split transaction (absent otherwise). EUR amounts are re-derived on import.
-                    splits = t.IsSplit
+                    {
+                        t.Id,
+                        t.Type,
+                        t.OccurredOn,
+                        t.OccurredAtUtc,
+                        t.TimeZone,
+                        t.AccountId,
+                        t.CounterAccountId,
+                        t.CategoryId,
+                        t.Nature,
+                        t.BucketId,
+                        t.GoalId,
+                        t.OriginalAmount,
+                        t.OriginalCurrency,
+                        t.FxRate,
+                        t.BaseAmount,
+                        t.IsRefund,
+                        t.BaseCurrency,
+                        t.Description,
+                        t.Notes,
+                        t.Source,
+                        t.ExternalId,
+                        t.CreatedAtUtc,
+                        t.UpdatedAtUtc,
+                        t.FromOutside,
+                        t.RaisesBalance,
+                        t.AssetKind,
+                        t.AssetSymbol,
+                        t.AssetName,
+                        t.AssetIsin,
+                        t.AssetQuantity,
+                        t.AssetUnitPrice,
+                        t.AssetPriceSource,
+                        // A person's share of a shared expense: the expense it belongs to (ADR-0011).
+                        t.SharedFromId,
+                        // Category lines of a split transaction (absent otherwise). EUR amounts are re-derived on import.
+                        splits = t.IsSplit
                         ? t.Splits.OrderBy(s => s.Position).Select(s => new
                         {
-                            s.CategoryId, amount = s.OriginalAmount, s.BaseAmount, s.Nature, s.Note,
+                            s.CategoryId,
+                            amount = s.OriginalAmount,
+                            s.BaseAmount,
+                            s.Nature,
+                            s.Note,
                         }).ToList()
                         : null,
-                }).ToList(),
+                    }).ToList(),
                 recurring = (await finance.RecurringTransactions.AsNoTracking().ToListAsync(ct)).Select(r => new
                 {
-                    r.Id, r.Name, r.Type, r.Amount, r.Currency, r.AccountId, r.CounterAccountId, r.CategoryId, r.Nature,
-                    r.BucketId, r.Description, r.Frequency, r.Interval, r.DayOfMonth, r.StartOn, r.EndOn, r.NextDueOn,
-                    r.IsActive, r.CreatedAtUtc, r.UpdatedAtUtc,
+                    r.Id,
+                    r.Name,
+                    r.Type,
+                    r.Amount,
+                    r.Currency,
+                    r.AccountId,
+                    r.CounterAccountId,
+                    r.CategoryId,
+                    r.Nature,
+                    r.BucketId,
+                    r.Description,
+                    r.Frequency,
+                    r.Interval,
+                    r.DayOfMonth,
+                    r.StartOn,
+                    r.EndOn,
+                    r.NextDueOn,
+                    r.IsActive,
+                    r.CreatedAtUtc,
+                    r.UpdatedAtUtc,
                     splits = r.Splits.Count == 0
                         ? null
                         : r.Splits.OrderBy(s => s.Position).Select(s => new { s.CategoryId, s.Amount, s.Note }).ToList(),
@@ -93,7 +158,8 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                 }).ToList(),
                 budgets = (await finance.Budgets.AsNoTracking().Include(b => b.Items).ToListAsync(ct)).Select(b => new
                 {
-                    effectiveFrom = YearMonth.From(b.EffectiveFrom).ToString(), b.Note,
+                    effectiveFrom = YearMonth.From(b.EffectiveFrom).ToString(),
+                    b.Note,
                     items = b.Items.Select(i => new { i.Target, i.Mode, i.Value, i.BucketId, i.CategoryId }),
                 }),
                 goals = await finance.Goals.AsNoTracking().ToListAsync(ct),
@@ -101,18 +167,41 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
                     .Select(c => new { c.Year, c.Month, c.BucketId, c.Status }).ToListAsync(ct),
                 bankMovements = (await finance.BankMovements.AsNoTracking()
                     .OrderBy(m => m.BookedOn).ThenBy(m => m.Id).ToListAsync(ct)).Select(m => new
-                {
-                    m.Id, m.AccountId, m.Source, m.Identity, m.BookedOn, m.ValueOn, m.Amount, m.Currency, m.Direction,
-                    m.Description, m.Counterparty, m.SuggestedType, m.SuggestedCategoryId, m.SuggestedCounterAccountId,
-                    m.SuggestionSource, m.DuplicateCandidates, m.State, m.TransactionId, m.LinkedAutomatically,
-                    m.DecidedAtUtc,
-                }).ToList(),
+                    {
+                        m.Id,
+                        m.AccountId,
+                        m.Source,
+                        m.Identity,
+                        m.BookedOn,
+                        m.ValueOn,
+                        m.Amount,
+                        m.Currency,
+                        m.Direction,
+                        m.Description,
+                        m.Counterparty,
+                        m.SuggestedType,
+                        m.SuggestedCategoryId,
+                        m.SuggestedCounterAccountId,
+                        m.SuggestionSource,
+                        m.DuplicateCandidates,
+                        m.State,
+                        m.TransactionId,
+                        m.LinkedAutomatically,
+                        m.DecidedAtUtc,
+                    }).ToList(),
                 categoryRules = await finance.CategoryRules.AsNoTracking().OrderBy(r => r.MerchantKey).Select(r => new
                 {
-                    r.MerchantKey, r.Type, r.CategoryId, r.Nature, r.CounterAccountId, r.Hits, r.LastUsedUtc,
+                    r.MerchantKey,
+                    r.Type,
+                    r.CategoryId,
+                    r.Nature,
+                    r.CounterAccountId,
+                    r.Hits,
+                    r.LastUsedUtc,
                 }).ToListAsync(ct),
                 inboxSettings = await finance.InboxSettings.AsNoTracking()
-                    .Select(s => new { s.AiSuggestionsEnabled }).FirstOrDefaultAsync(ct),
+                    .Select(s => new { s.AiSuggestionsEnabled, s.AmountTolerancePercent, s.MatchWindowDays })
+                    .FirstOrDefaultAsync(ct),
             },
             investments = new
             {
@@ -556,6 +645,8 @@ public sealed class JsonArchive(IFinanceDb finance, IInvestmentsDb investments, 
 
         var settings = InboxSettings.CreateDefault();
         settings.SetAiSuggestions(Flag(archived, "aiSuggestionsEnabled"));
+        settings.SetMatching(Dec(archived, "amountTolerancePercent") ?? settings.AmountTolerancePercent,
+            (int)(Dec(archived, "matchWindowDays") ?? settings.MatchWindowDays));
         finance.InboxSettings.Add(settings);
     }
 

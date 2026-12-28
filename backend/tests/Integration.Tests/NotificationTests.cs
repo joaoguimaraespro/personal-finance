@@ -53,8 +53,14 @@ public sealed class NotificationTests(ApiFactory factory)
             new { name = "Notify card", kind = "CreditCard", currency = "EUR", openingBalance = 0 });
         async Task<Guid> Recurring(string name, DateOnly start) => await api.CreateAsync("/api/recurring", new
         {
-            name, type = "Expense", amount = 9.99m, accountId = card, frequency = "Monthly", startOn = Iso(start),
-            dayOfMonth = start.Day, categoryId = SystemCatalog.CategoryId("subscriptions"),
+            name,
+            type = "Expense",
+            amount = 9.99m,
+            accountId = card,
+            frequency = "Monthly",
+            startOn = Iso(start),
+            dayOfMonth = start.Day,
+            categoryId = SystemCatalog.CategoryId("subscriptions"),
         });
         var dueToday = await Recurring("Notify due today", Today);
         var overdue = await Recurring("Notify overdue", Today.AddDays(-3));
@@ -99,8 +105,12 @@ public sealed class NotificationTests(ApiFactory factory)
         var start = current.AddMonths(-2);
         var savings = await api.CreateAsync("/api/accounts", new
         {
-            name = "Notify Savings", kind = "Savings", currency = "EUR", openingBalance = 20_000m,
-            openingBalanceOn = Iso(start), interestPayout = "Monthly",
+            name = "Notify Savings",
+            kind = "Savings",
+            currency = "EUR",
+            openingBalance = 20_000m,
+            openingBalanceOn = Iso(start),
+            interestPayout = "Monthly",
         });
         await api.CreateAsync($"/api/accounts/{savings}/interest-rates",
             new { annualRatePercent = 3m, effectiveFrom = Iso(start) });
@@ -130,14 +140,20 @@ public sealed class NotificationTests(ApiFactory factory)
             new { name = "Backlog card", kind = "CreditCard", currency = "EUR", openingBalance = 0 });
         var daily = await api.CreateAsync("/api/recurring", new
         {
-            name = "Backlog daily", type = "Expense", amount = 1m, accountId = card, frequency = "Daily",
-            startOn = Iso(Today.AddDays(-DaysBehind)), categoryId = SystemCatalog.CategoryId("subscriptions"),
+            name = "Backlog daily",
+            type = "Expense",
+            amount = 1m,
+            accountId = card,
+            frequency = "Daily",
+            startOn = Iso(Today.AddDays(-DaysBehind)),
+            categoryId = SystemCatalog.CategoryId("subscriptions"),
         });
 
         try
         {
             var due = (await api.GetAsync<JsonElement[]>("/api/expected"))
-                .Where(e => string.CompareOrdinal(e.GetProperty("dueOn").GetString(), Iso(Today)) <= 0).ToList();
+                .Where(e => string.CompareOrdinal(e.GetProperty("dueOn").GetString(), Iso(Today)) <= 0)
+                .Where(e => e.GetProperty("state").GetString() != "WaitingForBank").ToList();
             var notified = (await ItemsAsync(api))
                 .Where(i => i.GetProperty("kind").GetString() == "RecurringDue").ToList();
 
@@ -160,8 +176,12 @@ public sealed class NotificationTests(ApiFactory factory)
         var start = new DateOnly(Today.Year, Today.Month, 1).AddMonths(-MonthsBehind);
         var savings = await api.CreateAsync("/api/accounts", new
         {
-            name = "Backlog Savings", kind = "Savings", currency = "EUR", openingBalance = 20_000m,
-            openingBalanceOn = Iso(start), interestPayout = "Monthly",
+            name = "Backlog Savings",
+            kind = "Savings",
+            currency = "EUR",
+            openingBalance = 20_000m,
+            openingBalanceOn = Iso(start),
+            interestPayout = "Monthly",
         });
 
         try
@@ -198,7 +218,11 @@ public sealed class NotificationTests(ApiFactory factory)
 
         async Task Spend(Guid category, decimal amount) => await api.CreateAsync("/api/transactions", new
         {
-            type = "Expense", occurredOn = Iso(Today), amount, accountId = bank, categoryId = category,
+            type = "Expense",
+            occurredOn = Iso(Today),
+            amount,
+            accountId = bank,
+            categoryId = category,
         });
         async Task Limits(decimal giftsLimit, decimal educationLimit) => await ApiClient.EnsureAsync(
             await api.PutAsync($"/api/budgets/{period}", new
@@ -260,7 +284,11 @@ public sealed class NotificationTests(ApiFactory factory)
             .ShouldBeFalse("this test owns the current month's budget version");
         async Task Contribute(decimal amount) => await api.CreateAsync("/api/transactions", new
         {
-            type = "InvestmentContribution", occurredOn = Iso(Today), amount, accountId = bank, bucketId = etf,
+            type = "InvestmentContribution",
+            occurredOn = Iso(Today),
+            amount,
+            accountId = bank,
+            bucketId = etf,
         });
         JsonElement? Item(JsonElement[] items, Guid bucket, string status) =>
             Find(items, $"allocation:{period}:{bucket}:{status}");
@@ -278,7 +306,10 @@ public sealed class NotificationTests(ApiFactory factory)
             }));
             await api.CreateAsync("/api/transactions", new
             {
-                type = "Income", occurredOn = Iso(Today), amount = 1_000m, accountId = bank,
+                type = "Income",
+                occurredOn = Iso(Today),
+                amount = 1_000m,
+                accountId = bank,
                 categoryId = SystemCatalog.CategoryId("salary"),
             });
 
@@ -422,7 +453,11 @@ public sealed class NotificationTests(ApiFactory factory)
 
         var created = await Call("create_transaction", new
         {
-            type = "expense", date = Iso(Today), amount = 3.5m, account_id = bank, category = "groceries",
+            type = "expense",
+            date = Iso(Today),
+            amount = 3.5m,
+            account_id = bank,
+            category = "groceries",
             description = "Notify AI coffee",
         });
         await Call("delete_transaction",

@@ -10,6 +10,7 @@ import { RouterLink } from '@angular/router';
 import { NgIcon } from '@ng-icons/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { Observable, firstValueFrom } from 'rxjs';
 import { Api } from '../../core/api';
@@ -24,6 +25,7 @@ import { categoryLabel } from '../../shared/category-label';
 import { EmptyStateComponent } from '../../shared/empty-state';
 import { APP_ICONS, PAGE_ICONS } from '../../shared/icons';
 import { PageHeaderComponent } from '../../shared/page-header';
+import { parseDecimal } from '../../shared/parse-amount';
 import { SelectComponent, SelectOption } from '../../shared/select';
 
 type RuleType = Extract<TransactionType, 'Expense' | 'Income' | 'Transfer'>;
@@ -33,6 +35,16 @@ interface Draft {
   id: string;
   type: TransactionType;
   categoryId: string | null;
+}
+
+const MAX_TOLERANCE = 50;
+const MAX_WINDOW_DAYS = 7;
+
+const asTyped = (value: number | undefined): string => String(value ?? '').replace('.', ',');
+
+function within(text: string, max: number): number | null {
+  const value = parseDecimal(text);
+  return value !== null && value >= 0 && value <= max ? value : null;
 }
 
 /** Types whose rules point at a category of the same kind. */
@@ -51,6 +63,7 @@ function categoryKind(type: TransactionType): 'Expense' | 'Income' | null {
     EmptyStateComponent,
     SelectComponent,
     HlmButtonImports,
+    HlmInputImports,
     HlmTooltipImports,
     NgIcon,
     RouterLink,
@@ -90,6 +103,72 @@ function categoryKind(type: TransactionType): 'Expense' | 'Income' | null {
         </p>
       </div>
     </section>
+
+    <form
+      class="card mb-4"
+      data-testid="inbox-matching-settings"
+      novalidate
+      (submit)="$event.preventDefault(); saveMatching()"
+    >
+      <h2 class="flex items-center gap-1.5 font-medium">
+        <ng-icon name="lucideRepeat" aria-hidden="true" />{{ 'rules.matching.title' | translate }}
+      </h2>
+      <p id="inbox-matching-hint" class="text-muted-foreground mt-0.5 text-xs">
+        {{ 'rules.matching.hint' | translate }}
+      </p>
+      <div class="mt-3 grid grid-cols-2 items-start gap-3 sm:flex">
+        <div class="sm:w-44">
+          <label class="label" for="inbox-tolerance">{{
+            'rules.matching.tolerance' | translate
+          }}</label>
+          <input
+            id="inbox-tolerance"
+            hlmInput
+            class="num w-full"
+            inputmode="decimal"
+            autocomplete="off"
+            aria-describedby="inbox-matching-hint inbox-tolerance-error"
+            [disabled]="!settings.hasValue()"
+            [value]="toleranceText()"
+            [attr.aria-invalid]="toleranceInvalid() || null"
+            (input)="toleranceText.set($any($event.target).value)"
+          />
+          <p id="inbox-tolerance-error" class="text-destructive mt-1 text-xs" aria-live="polite">
+            @if (toleranceInvalid()) {
+              {{ 'rules.matching.toleranceError' | translate }}
+            }
+          </p>
+        </div>
+        <div class="sm:w-44">
+          <label class="label" for="inbox-window">{{ 'rules.matching.window' | translate }}</label>
+          <input
+            id="inbox-window"
+            hlmInput
+            class="num w-full"
+            inputmode="numeric"
+            autocomplete="off"
+            aria-describedby="inbox-matching-hint inbox-window-error"
+            [disabled]="!settings.hasValue()"
+            [value]="windowText()"
+            [attr.aria-invalid]="windowInvalid() || null"
+            (input)="windowText.set($any($event.target).value)"
+          />
+          <p id="inbox-window-error" class="text-destructive mt-1 text-xs" aria-live="polite">
+            @if (windowInvalid()) {
+              {{ 'rules.matching.windowError' | translate }}
+            }
+          </p>
+        </div>
+        <button
+          hlmBtn
+          variant="outline"
+          class="col-span-2 justify-self-end sm:mt-6"
+          [disabled]="!canSaveMatching()"
+        >
+          <ng-icon name="lucideSave" />{{ 'common.save' | translate }}
+        </button>
+      </div>
+    </form>
 
     @if (rules.error()) {
       <section class="card flex flex-wrap items-center gap-3" role="alert">
@@ -161,6 +240,9 @@ function categoryKind(type: TransactionType): 'Expense' | 'Income' | null {
                   @if (r.categoryId) {
                     · <span class="font-medium">{{ categoryName(r.categoryId) }}</span>
                   }
+                  @if (r.counterAccountId && accountNames().get(r.counterAccountId); as name) {
+                    · <span class="font-medium">{{ name }}</span>
+                  }
                 </span>
                 <button
                   hlmBtn
@@ -210,6 +292,31 @@ export class RulesComponent {
     () => this.settings.value()?.aiSuggestionsEnabled ?? false,
   );
   protected readonly savingAi = signal(false);
+  private readonly accounts = liveResource({ stream: () => this.api.accountsAndPeople() });
+  protected readonly accountNames = computed(
+    () => new Map((this.accounts.value() ?? []).map((a) => [a.id, a.name])),
+  );
+  protected readonly toleranceText = linkedSignal(() =>
+    asTyped(this.settings.value()?.amountTolerancePercent),
+  );
+  protected readonly windowText = linkedSignal(() =>
+    asTyped(this.settings.value()?.matchWindowDays),
+  );
+  private readonly tolerance = computed(() => within(this.toleranceText(), MAX_TOLERANCE));
+  private readonly window = computed(() => {
+    const days = within(this.windowText(), MAX_WINDOW_DAYS);
+    return days !== null && Number.isInteger(days) ? days : null;
+  });
+  protected readonly toleranceInvalid = computed(
+    () => this.settings.hasValue() && this.tolerance() === null,
+  );
+  protected readonly windowInvalid = computed(
+    () => this.settings.hasValue() && this.window() === null,
+  );
+  protected readonly savingMatching = signal(false);
+  protected readonly canSaveMatching = computed(
+    () => this.tolerance() !== null && this.window() !== null && !this.savingMatching(),
+  );
   protected readonly list = computed(() => this.rules.value() ?? []);
   protected readonly draft = signal<Draft | null>(null);
   protected readonly busy = signal(false);
@@ -296,6 +403,24 @@ export class RulesComponent {
       this.toasts.error(err);
     } finally {
       this.savingAi.set(false);
+    }
+  }
+
+  protected async saveMatching() {
+    const amountTolerancePercent = this.tolerance();
+    const matchWindowDays = this.window();
+    if (amountTolerancePercent === null || matchWindowDays === null) return;
+    this.savingMatching.set(true);
+    try {
+      await firstValueFrom(
+        this.api.updateInboxSettings({ amountTolerancePercent, matchWindowDays }),
+      );
+      this.events.bump();
+      this.toasts.show(this.i18n.instant('rules.matching.saved'));
+    } catch (err) {
+      this.toasts.error(err);
+    } finally {
+      this.savingMatching.set(false);
     }
   }
 

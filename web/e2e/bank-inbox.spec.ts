@@ -12,6 +12,10 @@ import {
 const STATEMENT = '../backend/tests/Integrations.Tests/Fixtures/statements/demo-revolut.csv';
 const GROCERIES = 'COMPRA 4521 SUPERMERCADO EXEMPLO';
 const COFFEE = 'COMPRA 4521 CAFE EXEMPLO';
+const SALARY = 'TRF SALARIO EMPRESA EXEMPLO';
+const REPAYMENT = `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+TRANSFER,Current,2026-03-10 10:00:00,2026-03-10 10:00:05,Transfer from Pessoa Exemplo,20.00,0.00,EUR,COMPLETED,1100.11
+`;
 const SYNC_TIMEOUT = 60_000;
 const shots = process.env['E2E_SCREENSHOTS'];
 
@@ -21,6 +25,9 @@ interface LedgerPage {
 }
 
 interface InboxItem {
+  id: string;
+  accountId: string;
+  bookedOn: string;
   description: string;
   suggestionSource: string;
   isFlagged: boolean;
@@ -116,12 +123,16 @@ async function confirmAs(page: Page, item: Locator, category: string) {
   await expect(item).toHaveCount(0);
 }
 
-async function openStatement(page: Page, account: string): Promise<Locator> {
+async function openStatement(
+  page: Page,
+  account: string,
+  file: Parameters<Locator['setInputFiles']>[0] = STATEMENT,
+): Promise<Locator> {
   await page.getByRole('button', { name: 'Import statement' }).click();
   const dialog = page.getByRole('dialog', { name: 'Import a bank statement' });
   await dialog.locator('#statement-account').click();
   await page.getByRole('option', { name: account }).click();
-  await dialog.locator('input[type="file"]').setInputFiles(STATEMENT);
+  await dialog.locator('input[type="file"]').setInputFiles(file);
   return dialog;
 }
 
@@ -304,5 +315,65 @@ test('bank movements wait in the inbox until the owner decides, and never count 
     await expect(again.getByText('0 new · 7 already known')).toBeVisible();
     await expect(again.getByRole('button', { name: 'Send to inbox' })).toBeDisabled();
     await screenshots(page, 'statement-known');
+  });
+
+  await test.step('a salary waits for the bank and is confirmed as its entry in one press', async () => {
+    const waiting = await get<InboxItem[]>(page.request, '/api/inbox?state=New');
+    const paid = waiting.find((i) => i.description === SALARY);
+    if (!paid) throw new Error('The demo bank brought no salary');
+    const categories = await get<{ id: string; key: string }[]>(page.request, '/api/categories');
+    await post(page.request, context, '/api/recurring', {
+      name: 'Demo salary',
+      type: 'Income',
+      amount: 1850,
+      accountId: paid.accountId,
+      frequency: 'Yearly',
+      startOn: paid.bookedOn,
+      categoryId: categories.find((c) => c.key === 'salary')?.id,
+    });
+
+    await page.goto('/inbox');
+    const item = page.locator(`li[data-item="${paid.id}"]`);
+    await expect(item.getByTestId('match-title')).toContainText('Demo salary for');
+    await expect(item).toContainText('Same amount as expected');
+    await item.scrollIntoViewIfNeeded();
+    await screenshots(page, 'inbox-salary');
+    await item.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(item).toHaveCount(0);
+
+    const filed = await ledger(`&search=${encodeURIComponent('Demo salary')}`);
+    expect(filed.items.map((t) => [t.source, t.categoryKey])).toEqual([['Bank', 'salary']]);
+    const pending = await get<{ name: string }[]>(page.request, '/api/expected');
+    expect(pending.map((e) => e.name)).not.toContain('Demo salary');
+  });
+
+  await test.step('a repayment settles part of what a person owes', async () => {
+    const { id: personId } = await post<{ id: string }>(page.request, context, '/api/accounts', {
+      name: 'Pessoa Exemplo',
+      kind: 'Person',
+      currency: 'EUR',
+      openingBalance: 30,
+      openingBalanceOn: '2026-01-01',
+    });
+    await page.goto('/connections');
+    const upload = await openStatement(page, 'Revolut demo', {
+      name: 'repayment.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(REPAYMENT),
+    });
+    await upload.getByRole('button', { name: 'Send to inbox' }).click();
+    await expect(upload).toHaveCount(0);
+
+    await page.goto('/inbox');
+    const item = await newest(page, 'Pessoa Exemplo');
+    await expect(item.getByTestId('match-title')).toHaveText('Payment from Pessoa Exemplo');
+    await item.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(item).toHaveCount(0);
+
+    const sharing = await get<{ people: { id: string; balance: number }[] }>(
+      page.request,
+      '/api/sharing',
+    );
+    expect(sharing.people.find((p) => p.id === personId)?.balance).toBe(10);
   });
 });

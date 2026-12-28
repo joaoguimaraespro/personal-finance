@@ -51,6 +51,20 @@ export class MonthNamePipe implements PipeTransform {
   }
 }
 
+/** The month of a day, as it reads inside a sentence ("January", "janeiro"). */
+@Pipe({ name: 'month', pure: false })
+export class MonthPipe implements PipeTransform {
+  private readonly prefs = inject(Prefs);
+
+  transform(isoDate: string | null | undefined): string {
+    if (!isoDate) return '—';
+    const [y, m] = isoDate.split('-').map(Number);
+    return new Intl.DateTimeFormat(this.prefs.locale(), { month: 'long' }).format(
+      new Date(y, m - 1, 1),
+    );
+  }
+}
+
 @Pipe({ name: 'day', pure: false })
 export class DayPipe implements PipeTransform {
   private readonly prefs = inject(Prefs);

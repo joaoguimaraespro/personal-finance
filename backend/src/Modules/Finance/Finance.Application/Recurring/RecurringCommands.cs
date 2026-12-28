@@ -1,5 +1,7 @@
 using Finance.Application.Abstractions;
+using Finance.Application.Inbox;
 using Finance.Application.Transactions;
+using Finance.Domain.Inbox;
 using Finance.Domain.Recurring;
 using Finance.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -63,9 +65,10 @@ public static class RecurringCommands
     }
 
     /// <summary>Turns a pending proposal into a real transaction (source Recurring), optionally adjusted.</summary>
+    /// <remarks>Refused while the bank is still expected to bring its movement to the inbox.</remarks>
     /// <param name="cardPayment">Paid with a broker's card, from that broker account (see BrokerMovements).</param>
-    public static async Task<Result<Transaction>> ConfirmAsync(IFinanceDb db, Guid id, ConfirmExpectedRequest? req,
-        DateTimeOffset now, CancellationToken ct, bool cardPayment = false)
+    public static async Task<Result<Transaction>> ConfirmAsync(IFinanceDb db, IBankFeeds feeds, Guid id,
+        ConfirmExpectedRequest? req, DateTimeOffset now, CancellationToken ct, bool cardPayment = false)
     {
         var item = await db.ExpectedTransactions.FindAsync([id], ct);
         if (item is null)
@@ -80,6 +83,12 @@ public static class RecurringCommands
 
         var template = await db.RecurringTransactions.AsNoTracking()
             .FirstAsync(r => r.Id == item.RecurringTransactionId, ct);
+        if (ExpectedStates.Of(item.Id, template, item.DueOn, await BankWait.LoadAsync(db, feeds, ct),
+                DateOnly.FromDateTime(now.UtcDateTime), req?.AccountId) == ExpectedState.WaitingForBank)
+        {
+            return RecurringEndpoints.WaitsForBank;
+        }
+
         var draft = template.ToDraft(req?.OccurredOn ?? item.DueOn, req?.Amount ?? item.Amount) with
         {
             AccountId = req?.AccountId ?? template.AccountId,
@@ -87,20 +96,62 @@ public static class RecurringCommands
             Notes = req?.Notes,
         };
 
+        var booked = await BookAsync(db, item, template, draft, DataSource.Recurring, null, now, ct, cardPayment);
+        if (booked.IsSuccess)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        return booked;
+    }
+
+    /// <summary>
+    /// A bank movement is the entry's payment: books it as the entry says, with the movement's day, amount and source,
+    /// and confirms the entry. The caller decides the movement and saves, so all of it is stored together.
+    /// </summary>
+    public static async Task<Result<Transaction>> FulfilAsync(IFinanceDb db, Guid id, BankMovement movement,
+        string externalId, decimal? fxRate, string? description, DateTimeOffset now, CancellationToken ct)
+    {
+        var item = await db.ExpectedTransactions.FindAsync([id], ct);
+        if (item is null)
+        {
+            return RecurringEndpoints.ExpectedNotFound;
+        }
+
+        if (item.Status != ExpectedStatus.Pending)
+        {
+            return RecurringEndpoints.AlreadyResolved;
+        }
+
+        var template = await db.RecurringTransactions.AsNoTracking()
+            .FirstAsync(r => r.Id == item.RecurringTransactionId, ct);
+        if (!InboxMatcher.IsSameFlow(movement, template))
+        {
+            return InboxErrors.EntryDoesNotFit;
+        }
+
+        var draft = template.ToDraft(movement.BookedOn, movement.Amount);
+        return await BookAsync(db, item, template,
+            draft with { Currency = movement.Currency, FxRate = fxRate, Description = description ?? draft.Description },
+            movement.Source, externalId, now, ct);
+    }
+
+    private static async Task<Result<Transaction>> BookAsync(IFinanceDb db, ExpectedTransaction item,
+        RecurringTransaction template, TransactionDraft draft, DataSource source, string? externalId, DateTimeOffset now,
+        CancellationToken ct, bool cardPayment = false)
+    {
         var resolved = await TransactionReferences.ResolveAsync(db, draft, ct, cardPayment);
         if (resolved.IsFailure)
         {
             return resolved.Error;
         }
 
-        var created = Transaction.Create(resolved.Value, DataSource.Recurring, expectedTransactionId: item.Id);
+        var created = Transaction.Create(resolved.Value, source, externalId: externalId, expectedTransactionId: item.Id);
         if (created.IsFailure)
         {
             return created.Error;
         }
 
-        db.Transactions.Add(created.Value);
-        // The people who share it owe their part of what was actually paid (archived people no longer share).
         var people = template.Shares.Select(s => s.PersonId).ToList();
         var active = people.Count == 0
             ? []
@@ -114,8 +165,8 @@ public static class RecurringCommands
             return shareError;
         }
 
+        db.Transactions.Add(created.Value);
         item.Confirm(created.Value.Id, now);
-        await db.SaveChangesAsync(ct);
         return created.Value;
     }
 

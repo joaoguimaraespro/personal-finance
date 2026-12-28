@@ -1532,7 +1532,9 @@
    "recurring": "Recurring to confirm",
    "upcoming": "Coming up",
    "loans": "Loan instalments",
-   "bank": "Bank movements"
+   "bank": "Bank movements",
+   "waiting": "Waiting for the bank",
+   "notSeen": "Not seen at the bank"
   },
   "instalment": "Instalment {{number}}",
   "subtitle": "Everything waiting for your decision, in one place. Bank movements and recurring entries only count once you confirm them.",
@@ -1586,7 +1588,49 @@
    "restored": "Movement back in the inbox",
    "unlinked": "Link undone: the movement is back in the inbox"
   },
-  "rules": "Rules"
+  "rules": "Rules",
+  "waitingHint": "The bank brings these movements. Confirm them here when they arrive.",
+  "notSeenHint": "The movement did not arrive in time. Record it by hand if you paid or received it another way.",
+  "bankLastRead": "Bank last read on {{date}}",
+  "bankNeverRead": "Bank not read yet",
+  "recordByHand": "Record by hand",
+  "change": "Change",
+  "needsChoice": "It could be more than one thing. Which one is it?",
+  "match": {
+   "month": "{{name}} for {{month}}",
+   "day": "{{name}}, due {{date}}",
+   "personIn": "Payment from {{name}}",
+   "personOut": "Payment to {{name}}",
+   "recorded": "Already recorded",
+   "recordedHint": "Confirming links it to the entry you recorded by hand. Nothing is booked twice.",
+   "same": "Same amount as expected",
+   "expected": "Expected {{amount}}",
+   "difference": "Difference {{amount}}",
+   "within": "within your ±{{percent}}% tolerance",
+   "due": "Due {{date}}",
+   "now": "Now",
+   "after": "After this",
+   "owesYou": "owes you {{amount}}",
+   "youOwe": "you owe {{amount}}",
+   "settled": "settled"
+  },
+  "file": {
+   "title": "File as",
+   "pick": "Choose what it is",
+   "entry": "Recurring entry",
+   "person": "Payment with a person",
+   "plainIn": "Income",
+   "plainOut": "Expense",
+   "refund": "Refund",
+   "transfer": "Transfer between your accounts",
+   "pickEntry": "Choose the entry",
+   "pickPerson": "Choose the person",
+   "pickAccount": "Choose the account",
+   "noEntries": "No recurring entry waits on this account.",
+   "noPeople": "Add people in Sharing to settle with them here.",
+   "loading": "Loading the options…",
+   "confirm": "Confirm as this"
+  }
  },
  "rules": {
   "title": "Category rules",
@@ -1609,6 +1653,15 @@
    "privacy": "Off by default. When on, movements no rule covers are sent to the assistant's AI model to pick one of your own categories. It receives only each movement's description, whether money went out or came in, and your category names: never accounts, IBANs, amounts or dates. It stops when the assistant is turned off in AI access.",
    "on": "AI suggestions turned on",
    "off": "AI suggestions turned off"
+  },
+  "matching": {
+   "title": "Recognising recurring entries",
+   "hint": "A movement is suggested as a salary, a rent or another recurring entry when its amount and day are this close to what is expected.",
+   "tolerance": "Amount tolerance (%)",
+   "window": "Days before or after",
+   "toleranceError": "Between 0 and 50.",
+   "windowError": "A whole number from 0 to 7.",
+   "saved": "Saved. The inbox uses it from now on."
   }
  },
  "banks": {
@@ -1751,5 +1804,10 @@
     }
    }
   }
+ },
+ "bankFed": {
+  "notice": "A bank feeds this account, so this movement will also arrive in the Inbox.",
+  "detail": "You can still save it: an exact match within 3 days is linked instead of booked twice.",
+  "link": "Open the Inbox"
  }
 }

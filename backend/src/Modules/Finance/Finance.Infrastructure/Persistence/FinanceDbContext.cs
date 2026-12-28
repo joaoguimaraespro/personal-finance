@@ -290,7 +290,13 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options,
             e.HasIndex(x => x.MerchantKey).IsUnique();
         });
 
-        b.Entity<InboxSettings>(e => e.ToTable("inbox_settings"));
+        b.Entity<InboxSettings>(e =>
+        {
+            e.ToTable("inbox_settings");
+            e.Property(x => x.AmountTolerancePercent).HasDefaultValue(Domain.Inbox.InboxSettings.DefaultTolerancePercent)
+                .ValueGeneratedNever();
+            e.Property(x => x.MatchWindowDays).HasDefaultValue(Domain.Inbox.InboxSettings.DefaultWindowDays).ValueGeneratedNever();
+        });
 
         b.Entity<FinancialGoal>(e =>
         {
