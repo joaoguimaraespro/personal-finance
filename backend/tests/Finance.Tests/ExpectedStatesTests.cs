@@ -10,17 +10,19 @@ public sealed class ExpectedStatesTests
     private const int Window = 5;
     private static readonly DateOnly Due = new(2026, 12, 10);
     private static readonly Guid Bank = Guid.NewGuid();
+    private static readonly Guid Entry = Guid.NewGuid();
     private static readonly Guid Cash = Guid.NewGuid();
 
     private static readonly IReadOnlyDictionary<Guid, BankFeed> Feeds =
         new Dictionary<Guid, BankFeed> { [Bank] = new(Due) };
 
     private static ExpectedState State(DateOnly today, Guid account, Guid? counter = null,
-        TransactionType type = TransactionType.Expense)
+        TransactionType type = TransactionType.Expense, bool inInbox = false)
     {
         var template = RecurringTransaction.Create(new RecurringDefinition("Renda", type, 500m, "EUR", account,
             RecurrenceFrequency.Monthly, Due, CounterAccountId: counter));
-        return ExpectedStates.Of(template, Due, Feeds, Window, today);
+        return ExpectedStates.Of(Entry, template, Due,
+            new BankWait(Feeds, Window, inInbox ? new HashSet<Guid> { Entry } : []), today);
     }
 
     [Fact]
@@ -30,6 +32,13 @@ public sealed class ExpectedStatesTests
         State(Due, Bank).ShouldBe(ExpectedState.WaitingForBank);
         State(Due.AddDays(Window), Bank).ShouldBe(ExpectedState.WaitingForBank);
         State(Due.AddDays(Window + 1), Bank).ShouldBe(ExpectedState.NotSeen);
+    }
+
+    [Fact]
+    public void It_is_not_missing_while_its_movement_waits_in_the_inbox()
+    {
+        State(Due.AddDays(30), Bank, inInbox: true).ShouldBe(ExpectedState.WaitingForBank);
+        State(Due.AddDays(30), Cash, inInbox: true).ShouldBe(ExpectedState.ToConfirm);
     }
 
     [Fact]

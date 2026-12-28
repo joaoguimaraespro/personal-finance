@@ -79,6 +79,23 @@ public sealed class ExpectedWaitsForBankTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Late_but_with_its_movement_in_the_inbox_it_is_confirmed_there()
+    {
+        var api = await factory.OwnerAsync();
+        var account = await AccountAsync(api, "Arrived bank");
+        await BankFeedSeed.FeedAsync(factory, account);
+        var entry = await EntryAsync(api, account, "Arrived late look", Today.AddDays(-9));
+        State(entry).ShouldBe("NotSeen");
+
+        await BankFeedSeed.BringAsync(factory, account, "arrived-1", -42m, Today.AddDays(-9), "ARRIVED LOJA");
+
+        State(await OfAsync(api, entry.GetProperty("recurringTransactionId").GetGuid())).ShouldBe("WaitingForBank");
+        (await IsNotifiedAsync(api, Id(entry))).ShouldBeFalse();
+        (await api.PostAsync($"/api/expected/{Id(entry)}/confirm", new { })).StatusCode
+            .ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task Cash_keeps_its_flow_and_pausing_the_bank_brings_it_back()
     {
         var api = await factory.OwnerAsync();

@@ -135,10 +135,9 @@ public sealed class FinanceNotificationSource(IFinanceDb db, IBankFeeds feeds) :
                 orderby e.DueOn, r.Name
                 select new { e.Id, r.Name, r.Type, e.DueOn, e.Amount, e.Currency, Template = r })
             .ToListAsync(ct);
-        var fed = await feeds.GetAsync(ct);
-        var window = (await InboxEndpoints.SettingsAsync(db, ct)).MatchWindowDays;
+        var wait = await BankWait.LoadAsync(db, feeds, ct);
 
-        return due.Where(e => ExpectedStates.Of(e.Template, e.DueOn, fed, window, today) !=
+        return due.Where(e => ExpectedStates.Of(e.Id, e.Template, e.DueOn, wait, today) !=
                               ExpectedState.WaitingForBank).Select(e => new NotificationItem(
             $"recurring:{e.Id}",
             NotificationKind.RecurringDue,

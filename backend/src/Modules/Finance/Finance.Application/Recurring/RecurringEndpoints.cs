@@ -186,8 +186,7 @@ public static class RecurringEndpoints
         expected.MapGet("/", async (IFinanceDb db, IBankFeeds bankFeeds, RecurringProposer proposer,
             ExpectedStatus? status, CancellationToken ct) =>
         {
-            var feeds = await bankFeeds.GetAsync(ct);
-            var window = (await InboxEndpoints.SettingsAsync(db, ct)).MatchWindowDays;
+            var wait = await BankWait.LoadAsync(db, bankFeeds, ct);
             var wanted = status ?? ExpectedStatus.Pending;
             var query =
                 from e in db.ExpectedTransactions.AsNoTracking()
@@ -201,9 +200,9 @@ public static class RecurringEndpoints
                 x.r.SplitLinesFor(x.e.Amount)?.Select(l => new RecurringSplitDto(l.CategoryId, l.Amount, l.Note))
                     .ToList(),
                 x.e.Status == ExpectedStatus.Pending
-                    ? ExpectedStates.Of(x.r, x.e.DueOn, feeds, window, proposer.Today)
+                    ? ExpectedStates.Of(x.e.Id, x.r, x.e.DueOn, wait, proposer.Today)
                     : ExpectedState.ToConfirm,
-                ExpectedStates.Feed(x.r, feeds)?.LastReadOn)));
+                ExpectedStates.Feed(x.r, wait.Feeds)?.LastReadOn)));
         });
 
         expected.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmExpectedRequest? req, IFinanceDb db,

@@ -828,10 +828,9 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
             ctx.Today, ct);
         decimal Eur(decimal amount, string currency) =>
             currency == Currency.Base ? amount : decimal.Round(amount * factors.GetValueOrDefault(currency), 2);
-        var feeds = await bankFeeds.GetAsync(ct);
-        var window = (await InboxEndpoints.SettingsAsync(finance, ct)).MatchWindowDays;
-        string StatusOf(RecurringTransaction template, DateOnly dueOn) =>
-            ExpectedStates.Of(template, dueOn, feeds, window, ctx.Today) switch
+        var wait = await BankWait.LoadAsync(finance, bankFeeds, ct);
+        string StatusOf(Guid id, RecurringTransaction template, DateOnly dueOn) =>
+            ExpectedStates.Of(id, template, dueOn, wait, ctx.Today) switch
             {
                 ExpectedState.WaitingForBank => "waiting_for_bank_movement",
                 ExpectedState.NotSeen => "not_seen_at_bank",
@@ -880,7 +879,7 @@ public sealed class FinanceTools(IFinanceDb finance, IInvestmentsDb investments,
         var scheduled = active
             .SelectMany(r => r.TakeDueOccurrences(horizon).Where(d => !proposed.Contains((r.Id, d)))
                 .Select(d => new { ExpectedId = (Guid?)null, r.Name, r.Type, DueOn = d, r.Amount, r.Currency, Status = "scheduled" }));
-        var upcoming = pending.Select(p => new { ExpectedId = (Guid?)p.ExpectedId, p.Name, p.Type, p.DueOn, p.Amount, p.Currency, Status = StatusOf(p.Template, p.DueOn) })
+        var upcoming = pending.Select(p => new { ExpectedId = (Guid?)p.ExpectedId, p.Name, p.Type, p.DueOn, p.Amount, p.Currency, Status = StatusOf(p.ExpectedId, p.Template, p.DueOn) })
             .Concat(scheduled)
             .OrderBy(u => u.DueOn)
             .Take(60)

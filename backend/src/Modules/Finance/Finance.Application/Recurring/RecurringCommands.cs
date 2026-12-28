@@ -83,8 +83,7 @@ public static class RecurringCommands
 
         var template = await db.RecurringTransactions.AsNoTracking()
             .FirstAsync(r => r.Id == item.RecurringTransactionId, ct);
-        var window = (await InboxEndpoints.SettingsAsync(db, ct)).MatchWindowDays;
-        if (ExpectedStates.Of(template, item.DueOn, await feeds.GetAsync(ct), window,
+        if (ExpectedStates.Of(item.Id, template, item.DueOn, await BankWait.LoadAsync(db, feeds, ct),
                 DateOnly.FromDateTime(now.UtcDateTime), req?.AccountId) == ExpectedState.WaitingForBank)
         {
             return RecurringEndpoints.WaitsForBank;
