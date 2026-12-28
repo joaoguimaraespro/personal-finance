@@ -42,6 +42,26 @@ free, for the personal use of private individuals only ([terms](https://enableba
 9. **Optional: import a statement** when sync is not available. In Revolut, open the account, ask for its statement in
    Excel (CSV) format, and upload it with *Import statement*. Movements the app already has are skipped.
 
+## What the inbox recognises
+
+On a linked account the bank movement is the record ([ADR-0016](adr/0016-bank-movements-are-the-record.md)).
+
+- **Recurring entries wait for the bank.** A salary, a rent or a subscription on a linked account is listed under
+  *Waiting for the bank*, where it can only be skipped. When its movement arrives, the item says what it is ("Salary for
+  January") and confirming it completes the entry. With another amount, the expected amount and the difference are shown
+  first.
+- **How close is close enough.** By default within 10 % of the amount and 5 days of the expected day. Change both in
+  *Inbox → Rules*.
+- **Not seen at the bank.** When those days pass without a movement, the entry asks for a decision: record it by hand or
+  skip it. The day the bank was last read is next to it.
+- **Payments with people.** Money from someone who owes you, or to someone you owe, is suggested as a payment, with the
+  balance now and after it. The name must be in the movement, or the amount must be exactly what is owed or one open
+  share. It counts as neither income nor expense.
+- **Change** files an item as something else: another entry, another person, plain income or expense, a refund or a
+  transfer. **Confirm all** leaves other amounts, unclear matches and payments with people for you.
+- **Typing by hand still works** on a linked account and shows a notice. An exact match within 3 days is linked instead
+  of booked twice. Cash and accounts without a bank work as before.
+
 ## Coverage
 
 | Bank | Sync (Enable Banking, Portugal) | Statement file |
