@@ -206,8 +206,8 @@ import the same movement and check that it is linked, not booked twice.
 - **FR-001**: The app MUST know, for each account, whether a bank feeds it (Terms) and the day it was last read.
 - **FR-002**: A pending entry that moves money on a fed account MUST wait for the bank: not offered for confirmation,
   not in the badge or notifications, listed under "Waiting for the bank" with Skip.
-- **FR-003**: After its window ends, a waiting entry MUST show as "Not seen at the bank" with the last read day, Record
-  by hand and Skip, and count in the badge and notifications.
+- **FR-003**: After its window ends, a waiting entry that no movement in the inbox is recognised as MUST show as "Not
+  seen at the bank" with the last read day, Record by hand and Skip, and count in the badge and notifications.
 - **FR-004**: Confirming a waiting entry by hand before that MUST be refused, from the app and from AI clients alike,
   except when it is paid from an account no bank feeds.
 - **FR-005**: Entries on accounts no bank feeds, and entries that move no money, MUST keep today's flow.
