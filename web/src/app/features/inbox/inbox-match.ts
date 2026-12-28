@@ -133,9 +133,11 @@ export class InboxMatchDetailsComponent {
       </div>
     } @else {
       <fieldset class="rounded-lg border p-3" data-testid="inbox-candidates">
-        <legend class="px-1 text-sm font-medium">{{ 'inbox.needsChoice' | translate }}</legend>
+        <legend class="float-left mb-1 w-full text-sm font-medium">
+          {{ 'inbox.needsChoice' | translate }}
+        </legend>
         @for (c of m.matchCandidates ?? []; track c.id) {
-          <label class="flex cursor-pointer items-start gap-2.5 py-2">
+          <label class="clear-both flex cursor-pointer items-start gap-2.5 py-2">
             <input
               type="radio"
               class="accent-primary mt-1"
