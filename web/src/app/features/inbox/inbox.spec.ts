@@ -5,7 +5,14 @@ import { provideRouter } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { toIsoDate } from '../../core/format';
-import { Category, Expected, InboxItem, InboxList, InterestMonth } from '../../core/models';
+import {
+  Category,
+  Expected,
+  InboxItem,
+  InboxList,
+  InboxMatch,
+  InterestMonth,
+} from '../../core/models';
 import { NotificationItem, Notifications, inboxCount } from '../../core/notifications';
 import { InboxComponent } from './inbox';
 
@@ -49,6 +56,23 @@ function item(id: string, over: Partial<InboxItem> = {}): InboxItem {
     isFlagged: false,
     duplicateCandidates: [],
     linkedTransaction: null,
+    ...over,
+  };
+}
+
+function match(over: Partial<InboxMatch> = {}): InboxMatch {
+  return {
+    kind: 'Recurring',
+    id: 'e-1',
+    name: 'Ordenado',
+    dueOn: '2027-01-25',
+    showsMonth: true,
+    expectedAmount: 1850,
+    expectedCurrency: 'EUR',
+    difference: 0,
+    tolerancePercent: 10,
+    balance: null,
+    balanceAfter: null,
     ...over,
   };
 }
@@ -450,6 +474,82 @@ describe('InboxComponent', () => {
     expect(row('m-rule')).not.toBeNull();
   });
 
+  describe('recognised items', () => {
+    const confirmed = async (id: string, url: string) => {
+      button(row(id), 'inbox.confirm').click();
+      await settle();
+      const req = http.expectOne(url);
+      req.flush({ transactionId: 't-new' });
+      await respondList('New', []);
+      return req.request.body;
+    };
+
+    it('confirms a salary as its entry with one press, asking for no category', async () => {
+      await open([item('m-pay', { direction: 'In', suggestedCategoryId: null, match: match() })]);
+
+      expect(row('m-pay')?.querySelector('[data-testid="inbox-match"]')).not.toBeNull();
+      expect(row('m-pay')?.querySelector('#inbox-category-m-pay')).toBeNull();
+      expect(await confirmed('m-pay', '/api/inbox/m-pay/confirm')).toEqual({ expectedId: 'e-1' });
+    });
+
+    it('confirms a payment as a transfer with the person', async () => {
+      const person = match({ kind: 'Person', id: 'p-1', balance: 30, balanceAfter: 10 });
+      await open([item('m-p', { direction: 'In', suggestedCategoryId: null, match: person })]);
+
+      expect(await confirmed('m-p', '/api/inbox/m-p/confirm')).toEqual({
+        type: 'Transfer',
+        counterAccountId: 'p-1',
+      });
+    });
+
+    it('links an entry already recorded by hand', async () => {
+      await open([item('m-r', { match: match({ kind: 'AlreadyRecorded', id: 't-7' }) })]);
+
+      expect(await confirmed('m-r', '/api/inbox/m-r/link')).toEqual({ transactionId: 't-7' });
+    });
+
+    it('waits for a choice between several candidates', async () => {
+      const candidates = [match({ id: 'e-1' }), match({ id: 'e-2', name: 'Prémio' })];
+      await open([item('m-two', { match: null, matchCandidates: candidates })]);
+      expect(button(row('m-two'), 'inbox.confirm').disabled).toBe(true);
+
+      row('m-two')?.querySelector<HTMLInputElement>('input[value="e-2"]')?.click();
+      await settle();
+
+      expect(await confirmed('m-two', '/api/inbox/m-two/confirm')).toEqual({ expectedId: 'e-2' });
+    });
+
+    it('asks for the exchange rate of a recognised item in another currency', async () => {
+      await open([item('m-fx', { currency: 'USD', match: match() })]);
+      expect(button(row('m-fx'), 'inbox.confirm').disabled).toBe(true);
+
+      type(row('m-fx'), '0,9');
+      await settle();
+
+      expect(await confirmed('m-fx', '/api/inbox/m-fx/confirm')).toEqual({
+        expectedId: 'e-1',
+        fxRate: 0.9,
+      });
+    });
+
+    it('opens and closes Change', async () => {
+      await open([item('m-c', { match: match() })]);
+      const change = button(row('m-c'), 'inbox.change');
+      expect(change.getAttribute('aria-expanded')).toBe('false');
+
+      change.click();
+      await settle();
+      http.expectOne('/api/inbox/m-c/options').flush({ entries: [], people: [] });
+      http.expectOne((r) => r.url === '/api/accounts').flush([]);
+      await settle();
+      expect(change.getAttribute('aria-expanded')).toBe('true');
+      button(row('m-c'), 'common.cancel').click();
+      await settle();
+
+      expect(row('m-c')?.querySelector('app-inbox-change')).toBeNull();
+    });
+  });
+
   const recurringRow = (id: string) => el().querySelector<HTMLElement>(`[data-expected="${id}"]`);
   const interestRow = (id: string) => el().querySelector<HTMLElement>(`[data-interest="${id}"]`);
   const type = (scope: HTMLElement | null, value: string) => {
@@ -504,6 +604,42 @@ describe('InboxComponent', () => {
       http.expectOne('/api/expected/b/skip').flush(null);
       await respondList('New', []);
       expect(recurringRow('b')).toBeNull();
+    });
+  });
+
+  describe('entries the bank brings', () => {
+    it('lets a waiting entry only be skipped', async () => {
+      await open([], { expected: [recurring('rent', 0, { state: 'WaitingForBank' })] });
+
+      const section = el().querySelector('[data-section="recurring-waiting"]');
+      expect(section?.textContent).toContain('inbox.sections.waiting');
+      expect(section?.querySelector('input')).toBeNull();
+      expect(section?.querySelectorAll('button')).toHaveLength(1);
+      expect(el().querySelector('[data-section="recurring-due"]')).toBeNull();
+      expect(el().textContent).not.toContain('inbox.empty.New');
+
+      button(recurringRow('rent'), 'recurring.skip').click();
+      await settle();
+      http.expectOne('/api/expected/rent/skip').flush(null);
+      await respondList('New', []);
+      expect(el().textContent).toContain('inbox.empty.New');
+    });
+
+    it('lets an entry the bank never brought be recorded by hand', async () => {
+      const late = recurring('gym', -9, { state: 'NotSeen', bankLastReadOn: '2026-12-24' });
+      await open([], { expected: [late, recurring('tax', -9, { state: 'NotSeen' })] });
+
+      const section = el().querySelector('[data-section="recurring-not-seen"]');
+      expect(section?.textContent).toContain('inbox.sections.notSeen');
+      expect(recurringRow('gym')?.textContent).toContain('inbox.bankLastRead');
+      expect(recurringRow('tax')?.textContent).toContain('inbox.bankNeverRead');
+      button(recurringRow('gym'), 'inbox.recordByHand').click();
+      await settle();
+
+      const req = http.expectOne('/api/expected/gym/confirm');
+      expect(req.request.body).toEqual({ amount: 35.5 });
+      req.flush({ transactionId: 't-new' });
+      await respondList('New', []);
     });
   });
 

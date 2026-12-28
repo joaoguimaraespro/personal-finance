@@ -15,7 +15,13 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { Api } from '../../core/api';
 import { DataEvents } from '../../core/data-events';
 import { DayPipe, MoneyPipe } from '../../core/format';
-import { InboxConfirmRequest, InboxItem, InboxList, SuggestionSource } from '../../core/models';
+import {
+  InboxConfirmRequest,
+  InboxItem,
+  InboxList,
+  InboxMatch,
+  SuggestionSource,
+} from '../../core/models';
 import { Prefs } from '../../core/prefs';
 import { liveResource } from '../../core/resource';
 import { Toasts } from '../../core/toast';
@@ -26,9 +32,11 @@ import { PageHeaderComponent } from '../../shared/page-header';
 import { parseDecimal } from '../../shared/parse-amount';
 import { SelectComponent, SelectOption } from '../../shared/select';
 import { StatusBadgeComponent, StatusTone } from '../../shared/status-badge';
+import { InboxChangeComponent } from './inbox-change';
 import { InboxInterestComponent } from './inbox-interest';
 import { InboxLoadErrorComponent } from './inbox-load-error';
 import { InboxLoansComponent } from './inbox-loans';
+import { InboxMatchComponent, requestFor } from './inbox-match';
 import { InboxRecurringComponent } from './inbox-recurring';
 
 const SOURCE_BADGES: Record<SuggestionSource, { tone: StatusTone; icon: string }> = {
@@ -54,9 +62,11 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
     EmptyStateComponent,
     StatusBadgeComponent,
     SelectComponent,
+    InboxChangeComponent,
     InboxInterestComponent,
     InboxLoadErrorComponent,
     InboxLoansComponent,
+    InboxMatchComponent,
     InboxRecurringComponent,
     HlmButtonImports,
     HlmInputImports,
@@ -204,24 +214,35 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                   </div>
                 }
 
+                @if (isRecognised(m)) {
+                  <app-inbox-match
+                    class="mt-3"
+                    [item]="m"
+                    [chosenId]="chosen()[m.id]?.id ?? null"
+                    (choose)="choose(m, $event)"
+                  />
+                }
+
                 <div class="mt-3 flex flex-wrap items-center gap-2">
-                  <span class="text-muted-foreground text-xs"
-                    >{{ 'type.' + m.suggestedType | translate }}
-                    @if (isRefund(m)) {
-                      · {{ 'tx.refundBadge' | translate }}
+                  @if (!isRecognised(m)) {
+                    <span class="text-muted-foreground text-xs"
+                      >{{ 'type.' + m.suggestedType | translate }}
+                      @if (isRefund(m)) {
+                        · {{ 'tx.refundBadge' | translate }}
+                      }
+                    </span>
+                    @if (needsCategory(m)) {
+                      <app-select
+                        size="sm"
+                        triggerClass="w-48 max-w-full"
+                        [inputId]="'inbox-category-' + m.id"
+                        [ariaLabel]="'inbox.category' | translate"
+                        [placeholder]="'inbox.pickCategory' | translate"
+                        [options]="categoryOptions()[m.suggestedType] ?? []"
+                        [value]="categoryOf(m) || null"
+                        (valueChange)="pick(m, $event)"
+                      />
                     }
-                  </span>
-                  @if (needsCategory(m)) {
-                    <app-select
-                      size="sm"
-                      triggerClass="w-48 max-w-full"
-                      [inputId]="'inbox-category-' + m.id"
-                      [ariaLabel]="'inbox.category' | translate"
-                      [placeholder]="'inbox.pickCategory' | translate"
-                      [options]="categoryOptions()[m.suggestedType] ?? []"
-                      [value]="categoryOf(m) || null"
-                      (valueChange)="pick(m, $event)"
-                    />
                   }
                   @if (needsRate(m)) {
                     <label class="text-muted-foreground text-xs" [for]="'inbox-fx-' + m.id">{{
@@ -237,17 +258,29 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                       (input)="setRate(m, $any($event.target).value)"
                     />
                   }
-                  <app-status-badge
-                    [tone]="sourceBadges[m.suggestionSource].tone"
-                    [icon]="sourceBadges[m.suggestionSource].icon"
-                    >{{ 'inbox.source.' + m.suggestionSource | translate }}</app-status-badge
-                  >
-                  @if (learnedCategories()[m.id]; as category) {
-                    <span class="text-muted-foreground min-w-0 text-xs break-words">{{
-                      'inbox.learned' | translate: { category }
-                    }}</span>
+                  @if (!isRecognised(m)) {
+                    <app-status-badge
+                      [tone]="sourceBadges[m.suggestionSource].tone"
+                      [icon]="sourceBadges[m.suggestionSource].icon"
+                      >{{ 'inbox.source.' + m.suggestionSource | translate }}</app-status-badge
+                    >
+                    @if (learnedCategories()[m.id]; as category) {
+                      <span class="text-muted-foreground min-w-0 text-xs break-words">{{
+                        'inbox.learned' | translate: { category }
+                      }}</span>
+                    }
                   }
-                  <div class="ml-auto flex gap-2">
+                  <div class="ml-auto flex flex-wrap justify-end gap-2">
+                    <button
+                      hlmBtn
+                      variant="ghost"
+                      size="sm"
+                      [attr.aria-expanded]="changing() === m.id"
+                      [disabled]="busy()"
+                      (click)="changing.set(changing() === m.id ? null : m.id)"
+                    >
+                      <ng-icon name="lucidePencil" />{{ 'inbox.change' | translate }}
+                    </button>
                     <button
                       hlmBtn
                       variant="ghost"
@@ -267,6 +300,17 @@ const NEEDS_CATEGORY = new Set(['Expense', 'Income']);
                     </button>
                   </div>
                 </div>
+
+                @if (changing() === m.id) {
+                  <app-inbox-change
+                    class="mt-3"
+                    [item]="m"
+                    [categories]="categoryOptions()"
+                    [blocked]="busy() || !hasRate(m)"
+                    (confirmed)="book(m, $event)"
+                    (cancelled)="changing.set(null)"
+                  />
+                }
               }
               @case ('Ignored') {
                 <div class="mt-3 flex justify-end">
@@ -333,6 +377,11 @@ export class InboxComponent {
   /** Exchange rates to the base currency as typed, by item id. */
   protected readonly rates = signal<Record<string, string>>({});
 
+  /** The candidate the owner chose, by item id. */
+  protected readonly chosen = signal<Record<string, InboxMatch>>({});
+  /** The item being filed as something else. */
+  protected readonly changing = signal<string | null>(null);
+
   protected readonly inbox = liveResource({
     params: () => ({ list: this.list(), version: this.events.version() }),
     stream: ({ params }) => this.api.inbox(params.list),
@@ -389,9 +438,30 @@ export class InboxComponent {
     return this.picked()[m.id] ?? m.suggestedCategoryId ?? '';
   }
 
+  /** The app knows what it is, or a few things it could be: no category is asked. */
+  protected isRecognised(m: InboxItem): boolean {
+    return !!m.match || !!m.matchCandidates?.length;
+  }
+
+  private matchOf(m: InboxItem): InboxMatch | null {
+    const chosen = this.chosen()[m.id];
+    return m.match ?? m.matchCandidates?.find((c) => c.id === chosen?.id) ?? null;
+  }
+
+  protected choose(m: InboxItem, match: InboxMatch) {
+    this.chosen.update((c) => ({ ...c, [m.id]: match }));
+  }
+
   protected canConfirm(m: InboxItem): boolean {
-    const hasCategory = !this.needsCategory(m) || this.categoryOf(m) !== '';
-    return hasCategory && (!this.needsRate(m) || this.rateOf(m) !== null);
+    if (this.isRecognised(m)) {
+      const match = this.matchOf(m);
+      return match !== null && (match.kind === 'AlreadyRecorded' || this.hasRate(m));
+    }
+    return (!this.needsCategory(m) || this.categoryOf(m) !== '') && this.hasRate(m);
+  }
+
+  protected hasRate(m: InboxItem): boolean {
+    return !this.needsRate(m) || this.rateOf(m) !== null;
   }
 
   protected needsRate(m: InboxItem): boolean {
@@ -412,11 +482,19 @@ export class InboxComponent {
   }
 
   protected confirm(m: InboxItem) {
-    const chosen = this.picked()[m.id];
-    const body: InboxConfirmRequest = {
-      ...(chosen && chosen !== m.suggestedCategoryId ? { categoryId: chosen } : {}),
-      ...(this.needsRate(m) ? { fxRate: this.rateOf(m) } : {}),
-    };
+    const match = this.matchOf(m);
+    if (match) {
+      const request = requestFor(match);
+      if (request) this.book(m, request);
+      else void this.run(this.api.linkInboxItem(m.id, match.id), 'linked');
+      return;
+    }
+    const category = this.picked()[m.id];
+    this.book(m, category && category !== m.suggestedCategoryId ? { categoryId: category } : {});
+  }
+
+  protected book(m: InboxItem, request: InboxConfirmRequest) {
+    const body = this.needsRate(m) ? { ...request, fxRate: this.rateOf(m) } : request;
     void this.run(this.api.confirmInboxItem(m.id, body), 'confirmed');
   }
 
@@ -424,6 +502,7 @@ export class InboxComponent {
     this.busy.set(true);
     try {
       const result = await firstValueFrom(request);
+      this.changing.set(null);
       this.events.bump();
       this.toasts.show(this.i18n.instant(`inbox.done.${done}`, result ?? {}));
     } catch (err) {

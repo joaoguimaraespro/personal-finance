@@ -33,6 +33,7 @@ import {
 } from '../../core/models';
 import { Prefs } from '../../core/prefs';
 import { Toasts } from '../../core/toast';
+import { BankFedNoticeComponent } from '../../shared/bank-fed-notice';
 import { ModalComponent } from '../../shared/modal';
 import { CategoryLabelPipe, categoryLabel } from '../../shared/category-label';
 import { bucketLabel } from '../../shared/bucket-label';
@@ -86,6 +87,7 @@ const BUCKET_FOR_KIND: Record<InvestmentAssetKind, string> = {
     HlmTextareaImports,
     HlmInputImports,
     HlmButtonImports,
+    BankFedNoticeComponent,
     ModalComponent,
     TranslatePipe,
     CategoryLabelPipe,
@@ -397,6 +399,10 @@ const BUCKET_FOR_KIND: Record<InvestmentAssetKind, string> = {
               (valueChange)="counterAccountId.set($event || null)"
             />
           </div>
+        }
+
+        @if (fedByBank()) {
+          <app-bank-fed-notice (followed)="quick.close()" />
         }
 
         @if (type() === 'Savings' && (goals.value() ?? []).length) {
@@ -787,6 +793,15 @@ export class QuickAddComponent {
   protected readonly flowTypes = computed(() => FLOW_TYPES[this.flow()]);
   protected readonly isMovement = computed(() => this.flow() === 'Movement');
   protected readonly isInvestment = computed(() => this.flow() === 'Investment');
+  /** A new entry that moves money on an account a bank feeds. */
+  protected readonly fedByBank = computed(() => {
+    if (this.quick.editing()) return false;
+    const other = this.isMovement() || this.isInvestment() ? this.counterAccountId() : null;
+    if (this.type() === 'Savings' && !other) return false;
+    return (this.accounts.value() ?? []).some(
+      (a) => a.fedByBank && (a.id === this.accountId() || a.id === other),
+    );
+  });
   protected readonly accountLabel = computed(() =>
     this.isInvestment() ? 'tx.cashAccount' : this.isMovement() ? 'tx.fromAccount' : 'tx.account',
   );

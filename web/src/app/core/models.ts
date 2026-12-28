@@ -120,6 +120,8 @@ export interface Account {
   bankBalanceOn?: string | null;
   /** How much more the bank had that day than the records (negative: less); absent when they agree. */
   recordsDifference?: number | null;
+  /** A linked bank brings this account's movements to the inbox. */
+  fedByBank?: boolean;
 }
 
 /** Interest picture of a savings/bank account; all amounts are server-calculated. */
@@ -595,6 +597,9 @@ export interface Recurring {
   shares?: { personId: string; percent: number }[];
 }
 
+/** Whether a pending entry needs the owner, waits for the bank's movement, or waited for one that never came. */
+export type ExpectedState = 'ToConfirm' | 'WaitingForBank' | 'NotSeen';
+
 export interface Expected {
   id: string;
   recurringTransactionId: string;
@@ -606,6 +611,8 @@ export interface Expected {
   status: 'Pending' | 'Confirmed' | 'Skipped';
   transactionId: string | null;
   splits?: SplitLineRequest[] | null;
+  state?: ExpectedState;
+  bankLastReadOn?: string | null;
 }
 
 export interface AllocationCheck {
@@ -1070,6 +1077,30 @@ export interface InboxItem {
   isFlagged: boolean;
   duplicateCandidates: InboxTransaction[];
   linkedTransaction: InboxTransaction | null;
+  match?: InboxMatch | null;
+  /** Several things it could equally be: the owner picks one. */
+  matchCandidates?: InboxMatch[];
+}
+
+/** What a movement is taken for. `id` is the entry, the transaction already recorded, or the person, by `kind`. */
+export interface InboxMatch {
+  kind: 'Recurring' | 'AlreadyRecorded' | 'Person';
+  id: string;
+  name: string;
+  dueOn: string | null;
+  showsMonth: boolean;
+  expectedAmount: number | null;
+  expectedCurrency: string | null;
+  difference: number | null;
+  tolerancePercent: number | null;
+  /** What the person owes now (negative: the owner owes them), and after this payment. */
+  balance: number | null;
+  balanceAfter: number | null;
+}
+
+export interface InboxOptions {
+  entries: InboxMatch[];
+  people: InboxMatch[];
 }
 
 export interface InboxConfirmRequest {
@@ -1079,6 +1110,8 @@ export interface InboxConfirmRequest {
   counterAccountId?: string | null;
   description?: string | null;
   fxRate?: number | null;
+  /** The recurring entry this movement fulfils. */
+  expectedId?: string;
 }
 
 /** A merchant rule learned from confirmations: later movements from the merchant get its type and category. */
@@ -1103,6 +1136,8 @@ export interface CategoryRuleRequest {
 /** The owner's inbox preferences. AI category suggestions are off until the owner turns them on. */
 export interface InboxSettings {
   aiSuggestionsEnabled: boolean;
+  amountTolerancePercent: number;
+  matchWindowDays: number;
 }
 
 /** Whether the owner's bank provider application is set up. The key itself is never returned. */

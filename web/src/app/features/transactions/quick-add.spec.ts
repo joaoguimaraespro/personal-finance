@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { QuickAdd } from '../../core/data-events';
+import { Transaction } from '../../core/models';
 import { QuickAddComponent } from './quick-add';
 
 const account = {
@@ -131,5 +132,99 @@ describe('sharing an expense in quick add', () => {
     await type('#qa-share-name', 'Pessoa Exemplo');
 
     expect(await savedShares()).toEqual([{ newPersonName: 'Pessoa Exemplo', amount: 15 }]);
+  });
+});
+
+const typed: Transaction = {
+  id: 't-1',
+  type: 'Expense',
+  occurredOn: '2026-12-10',
+  amount: 5,
+  currency: 'EUR',
+  fxRate: 1,
+  baseAmount: 5,
+  accountId: 'acc-fed',
+  accountName: 'Conta Ligada',
+  counterAccountId: null,
+  counterAccountName: null,
+  categoryId: null,
+  categoryKey: null,
+  categoryName: null,
+  nature: 'Variable',
+  bucketId: null,
+  bucketName: null,
+  goalId: null,
+  description: null,
+  notes: null,
+  source: 'Manual',
+  editable: true,
+  createdAtUtc: '2026-12-10T10:00:00Z',
+  updatedAtUtc: '2026-12-10T10:00:00Z',
+  flow: 'Everyday',
+  asset: null,
+  splits: [],
+};
+
+describe('quick add on an account a bank feeds', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<QuickAddComponent>;
+  const cash = { ...account, id: 'acc-cash', name: 'Carteira' };
+  const fed = { ...account, id: 'acc-fed', name: 'Conta Ligada', fedByBank: true };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTranslateService(),
+        provideRouter([]),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+  };
+  const notice = () => document.querySelector('[data-testid="bank-fed-notice"]');
+
+  async function open(accountId: string, show: () => void = () => TestBed.inject(QuickAdd).add()) {
+    fixture = TestBed.createComponent(QuickAddComponent);
+    show();
+    await settle();
+    http.expectOne((r) => r.url === '/api/accounts').flush([cash, fed]);
+    http.expectOne((r) => r.url === '/api/sharing').flush({ owedToYou: 0, youOwe: 0, people: [] });
+    for (const r of http.match(() => true))
+      r.flush(
+        r.request.url.includes('defaults')
+          ? { accountId, recentExpenseCategories: [], recentIncomeCategories: [] }
+          : [],
+      );
+    await settle();
+  }
+
+  it('says the bank brings it, links to the inbox and still lets the owner save', async () => {
+    await open('acc-fed');
+
+    expect(notice()?.textContent).toContain('bankFed.notice');
+    expect(notice()?.querySelector('a')?.getAttribute('href')).toBe('/inbox');
+    const submit = document.querySelector<HTMLButtonElement>('form button[type=submit]');
+    expect(submit?.disabled).toBe(false);
+  });
+
+  it('says nothing for cash', async () => {
+    await open('acc-cash');
+
+    expect(document.querySelector('#qa-amount')).not.toBeNull();
+    expect(notice()).toBeNull();
+  });
+
+  it('says nothing while editing an entry', async () => {
+    await open('acc-fed', () => TestBed.inject(QuickAdd).edit(typed));
+
+    expect(document.querySelector('#qa-amount')).not.toBeNull();
+    expect(notice()).toBeNull();
   });
 });

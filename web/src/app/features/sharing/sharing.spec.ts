@@ -39,18 +39,18 @@ describe('SharingComponent', () => {
     fixture.detectChanges();
   };
 
-  const respond = async (value: SharingOverview) => {
+  const respond = async (value: SharingOverview, accounts: unknown[] = []) => {
     await settle();
     http.expectOne('/api/sharing').flush(value);
-    http.expectOne((r) => r.url === '/api/accounts').flush([]);
+    http.expectOne((r) => r.url === '/api/accounts').flush(accounts);
     await settle();
   };
 
-  async function open(value: SharingOverview) {
+  async function open(value: SharingOverview, accounts: unknown[] = []) {
     fixture = TestBed.createComponent(SharingComponent);
     await settle();
     http.expectOne((r) => r.url === '/api/categories').flush([]);
-    await respond(value);
+    await respond(value, accounts);
   }
 
   const card = (name: string): HTMLElement => {
@@ -85,6 +85,23 @@ describe('SharingComponent', () => {
 
     expect(card('Pessoa Exemplo').textContent).not.toContain('sharing.oneOff');
     expect(keep('Pessoa Exemplo')).toBeUndefined();
+  });
+
+  it.each([
+    [true, 'sharing.received'],
+    [true, 'sharing.paid'],
+    [false, 'sharing.received'],
+  ])('says the bank brings it when the account is fed (%s, %s)', async (fedByBank, action) => {
+    const account = { id: 'acc-1', name: 'Conta Exemplo', kind: 'Bank', isManual: true, fedByBank };
+    await open(overview(person('p-1', 'Pessoa Exemplo', false)), [account]);
+
+    [...card('Pessoa Exemplo').querySelectorAll('button')]
+      .find((b) => b.textContent?.includes(action))
+      ?.click();
+    await settle();
+
+    expect(document.querySelector('#settle-amount')).not.toBeNull();
+    expect(!!document.querySelector('[data-testid="bank-fed-notice"]')).toBe(fedByBank);
   });
 
   it('leaves the person as they were when keeping fails', async () => {
