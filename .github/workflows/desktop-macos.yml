@@ -1,0 +1,27 @@
+name: Desktop scripts (macOS)
+
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/**', '.github/workflows/desktop-macos.yml']
+  pull_request:
+    paths: ['deploy/**', '.github/workflows/desktop-macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-scripts-macos:
+    name: Desktop scripts (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax (system bash)
+        run: for f in deploy/desktop/personal-finance.sh deploy/scripts/backup.sh deploy/scripts/restore.sh; do /bin/bash -n "$f"; done
+      - name: Smoke tests (system bash)
+        run: /bin/bash deploy/desktop/tests/smoke.sh
